@@ -15,9 +15,23 @@ baseline README is kept as `README.VIP-BASELINE.md`.
 
 ## Tested
 
-- Full suite `npm run test:all`: **462 pass / 0 fail**, run on **Node 24.22.3** (also `tsc --noEmit` and `npm run build` clean).
+- Full suite `npm run test:all`: **468 pass / 0 fail**. The historical test `src/services/clinic-authority-p37a.test.ts` is excluded by design (it has its own command, `npm run test:historical`).
+- **Run by Hamo on his Infinix in Termux on 2026-11-26 at 11:32** (Node 24.22.3, git 2.56.1). Same 468/468 result as the earlier cloud run.
+- `npm test` (the base set) runs 31 tests only, and they pass. It is not the full suite. Use `npm run test:all` for 468.
+- `npm run dev` served the demo at `http://localhost:3000` in Chrome on the same phone.
 - On Node 22 one test (patient registration) fails because Node 22 has no `navigator.locks`. Use Node 24.5 or newer.
-- Not tested: Termux on the Infinix, Android browser, Web Locks over plain HTTP, a real database.
+- Not tested: a real database. No database is provisioned or connected.
+
+## Lineage of the test counts
+
+| Count | Meaning |
+| --- | --- |
+| 360 | ViP-Clinic Stage 8 foundation (test-only login-session-recovery proof, production code unchanged). |
+| 462 | Inherited ViP baseline, copied into this repo. |
+| 468 | Anas Clinic: the 462 inherited tests plus the 6 new tests for the guarded SQL transport. |
+
+This repo continues the ViP line. It is a derivation, not a restart and not a replacement.
+The count 468 is the Anas Clinic baseline: inherited tests stay, new ones are added.
 
 ## Run on Termux (demo mode)
 
