@@ -3,7 +3,7 @@
  * Core Application Surface
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import type { ClinicBoundary, ClinicData, ClinicPatient } from './integration/clinic-boundary';
 import type { Registration } from './integration/basic-patient';
 import { translations, Language } from './i18n/translations';
@@ -12,21 +12,20 @@ import { NurseGrantsPanel } from './components/NurseGrantsPanel';
 import { DailyCensus } from './components/DailyCensus';
 import { PatientIntake } from './components/PatientIntake';
 import { useProtectedIntakeDraft } from './integration/protected-intake-draft-context';
-import { PatientDossier } from './components/PatientDossier';
-import { DoctorConsultation } from './components/DoctorConsultation';
 import { PatientDirectory } from './components/PatientDirectory';
-import { PrintPrescriptionModal } from './components/PrintPrescriptionModal';
 import { VisitRecord, CaseRecord, PatientRecord } from './domain/types';
-import {
-  CalendarDays,
-  UserPlus,
-  FolderOpen,
-  Stethoscope,
-  Users,
-  RotateCcw,
-  ShieldCheck,
-  CheckCircle,
-} from 'lucide-react';
+import CalendarDays from 'lucide-react/dist/esm/icons/calendar-days.js';
+import UserPlus from 'lucide-react/dist/esm/icons/user-plus.js';
+import FolderOpen from 'lucide-react/dist/esm/icons/folder-open.js';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
+import Users from 'lucide-react/dist/esm/icons/users.js';
+import RotateCcw from 'lucide-react/dist/esm/icons/rotate-ccw.js';
+import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
+import CheckCircle from 'lucide-react/dist/esm/icons/circle-check-big.js';
+
+const PatientDossier = lazy(() => import('./components/PatientDossier').then((m) => ({ default: m.PatientDossier })));
+const DoctorConsultation = lazy(() => import('./components/DoctorConsultation').then((m) => ({ default: m.DoctorConsultation })));
+const PrintPrescriptionModal = lazy(() => import('./components/PrintPrescriptionModal').then((m) => ({ default: m.PrintPrescriptionModal })));
 
 type MainTab = 'CENSUS' | 'INTAKE' | 'DOSSIER' | 'CONSULTATION' | 'DIRECTORY';
 
@@ -455,6 +454,7 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <Suspense fallback={null}>
         {protectedMode && casePanel?.(selectedPatient, language)}
         {failure && <p role="alert" className="theme-status-danger mb-4">{failureMessages[failure]?.[language === 'ar' ? 0 : 1] ?? (language === 'ar' ? 'تعذر إتمام الطلب.' : 'Request did not complete.')}</p>}
         {protectedMode && <p role="status" className="theme-text-muted text-xs mb-4">{unsupportedNotice}</p>}
@@ -561,11 +561,12 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
             }}
           />
         )}
+        </Suspense>
       </main>
       {protectedMode && storeState.actorRole === 'Doctor' && <NurseGrantsPanel boundary={boundary} language={language} />}
 
       {/* Certified Printable Prescription Modal */}
-      {!protectedMode && printVisit && printCase && (
+      {!protectedMode && printModalOpen && printVisit && printCase && (<Suspense fallback={null}>
         <PrintPrescriptionModal
           isOpen={printModalOpen}
           onClose={() => setPrintModalOpen(false)}
@@ -576,6 +577,7 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
           caseRecord={printCase}
           lang={language}
         />
+        </Suspense>
       )}
 
       {/* Clinical Integrity & Audit Footer */}

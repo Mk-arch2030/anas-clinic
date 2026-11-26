@@ -5,7 +5,10 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { AlertTriangle, LogOut, ShieldCheck, Stethoscope } from 'lucide-react';
+import AlertTriangle from 'lucide-react/dist/esm/icons/triangle-alert.js';
+import LogOut from 'lucide-react/dist/esm/icons/log-out.js';
+import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import { ClinicApplication } from '../ClinicApplication';
 import { CloudSqlClinicBoundary } from '../integration/cloudsql-clinic-boundary';

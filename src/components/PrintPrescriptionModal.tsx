@@ -2,7 +2,10 @@ import React from 'react';
 import { VisitRecord, PatientRecord, CaseRecord } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
 import { calculateDetailedAge } from '../domain/patientAge';
-import { Printer, X, ShieldCheck, Stethoscope } from 'lucide-react';
+import Printer from 'lucide-react/dist/esm/icons/printer.js';
+import X from 'lucide-react/dist/esm/icons/x.js';
+import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
 
 interface PrintPrescriptionModalProps {
   isOpen: boolean;

@@ -2,18 +2,16 @@ import type { ClinicPatient } from '../integration/clinic-boundary';
 import React, { useState } from 'react';
 import { VisitRecord, PatientRecord, CaseRecord, ActorRole } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
-import {
-  Users,
-  Clock,
-  Stethoscope,
-  LogOut,
-  FolderOpen,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  UserPlus,
-  ShieldAlert,
-} from 'lucide-react';
+import Users from 'lucide-react/dist/esm/icons/users.js';
+import Clock from 'lucide-react/dist/esm/icons/clock.js';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
+import LogOut from 'lucide-react/dist/esm/icons/log-out.js';
+import FolderOpen from 'lucide-react/dist/esm/icons/folder-open.js';
+import CheckCircle2 from 'lucide-react/dist/esm/icons/circle-check.js';
+import AlertCircle from 'lucide-react/dist/esm/icons/circle-alert.js';
+import FileText from 'lucide-react/dist/esm/icons/file-text.js';
+import UserPlus from 'lucide-react/dist/esm/icons/user-plus.js';
+import ShieldAlert from 'lucide-react/dist/esm/icons/shield-alert.js';
 
 interface DailyCensusProps {
   unavailable?: boolean;

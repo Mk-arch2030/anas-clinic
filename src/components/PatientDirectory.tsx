@@ -3,16 +3,14 @@ import React, { useState, useMemo } from 'react';
 import { PatientRecord, CaseRecord, VisitRecord } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
 import { calculateDetailedAge } from '../domain/patientAge';
-import {
-  Users,
-  Search,
-  FolderOpen,
-  Calendar,
-  Phone,
-  Briefcase,
-  PlusCircle,
-  FileText,
-} from 'lucide-react';
+import Users from 'lucide-react/dist/esm/icons/users.js';
+import Search from 'lucide-react/dist/esm/icons/search.js';
+import FolderOpen from 'lucide-react/dist/esm/icons/folder-open.js';
+import Calendar from 'lucide-react/dist/esm/icons/calendar.js';
+import Phone from 'lucide-react/dist/esm/icons/phone.js';
+import Briefcase from 'lucide-react/dist/esm/icons/briefcase.js';
+import PlusCircle from 'lucide-react/dist/esm/icons/circle-plus.js';
+import FileText from 'lucide-react/dist/esm/icons/file-text.js';
 
 interface PatientDirectoryProps {
   serverMode?: boolean;

@@ -6,19 +6,17 @@ import { EMPTY_PROTECTED_INTAKE_DRAFT } from '../integration/protected-intake-dr
 import type { ClinicPatient } from '../integration/clinic-boundary';
 import { translations, Language } from '../i18n/translations';
 import { calculateDetailedAge, DetailedAge } from '../domain/patientAge';
-import {
-  UserPlus,
-  Search,
-  CheckCircle,
-  AlertTriangle,
-  FolderPlus,
-  ArrowRight,
-  User,
-  Phone,
-  Briefcase,
-  Calendar,
-  HeartPulse,
-} from 'lucide-react';
+import UserPlus from 'lucide-react/dist/esm/icons/user-plus.js';
+import Search from 'lucide-react/dist/esm/icons/search.js';
+import CheckCircle from 'lucide-react/dist/esm/icons/circle-check-big.js';
+import AlertTriangle from 'lucide-react/dist/esm/icons/triangle-alert.js';
+import FolderPlus from 'lucide-react/dist/esm/icons/folder-plus.js';
+import ArrowRight from 'lucide-react/dist/esm/icons/arrow-right.js';
+import User from 'lucide-react/dist/esm/icons/user.js';
+import Phone from 'lucide-react/dist/esm/icons/phone.js';
+import Briefcase from 'lucide-react/dist/esm/icons/briefcase.js';
+import Calendar from 'lucide-react/dist/esm/icons/calendar.js';
+import HeartPulse from 'lucide-react/dist/esm/icons/heart-pulse.js';
 
 type RegistrationResult = Pick<ClinicPatient, 'patientId' | 'clinicPatientNumber' | 'name' | 'dateOfBirth' | 'phone'>;
 interface PatientIntakeProps {

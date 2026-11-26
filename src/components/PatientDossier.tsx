@@ -8,23 +8,21 @@ import {
 } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
 import { calculateDetailedAge } from '../domain/patientAge';
-import {
-  User,
-  Calendar,
-  Phone,
-  Briefcase,
-  AlertCircle,
-  FileCheck2,
-  Clock,
-  Stethoscope,
-  Pill,
-  ChevronRight,
-  ShieldCheck,
-  Printer,
-  PlusCircle,
-  History,
-  FolderOpen,
-} from 'lucide-react';
+import User from 'lucide-react/dist/esm/icons/user.js';
+import Calendar from 'lucide-react/dist/esm/icons/calendar.js';
+import Phone from 'lucide-react/dist/esm/icons/phone.js';
+import Briefcase from 'lucide-react/dist/esm/icons/briefcase.js';
+import AlertCircle from 'lucide-react/dist/esm/icons/circle-alert.js';
+import FileCheck2 from 'lucide-react/dist/esm/icons/file-check-2.js';
+import Clock from 'lucide-react/dist/esm/icons/clock.js';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
+import Pill from 'lucide-react/dist/esm/icons/pill.js';
+import ChevronRight from 'lucide-react/dist/esm/icons/chevron-right.js';
+import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
+import Printer from 'lucide-react/dist/esm/icons/printer.js';
+import PlusCircle from 'lucide-react/dist/esm/icons/circle-plus.js';
+import History from 'lucide-react/dist/esm/icons/history.js';
+import FolderOpen from 'lucide-react/dist/esm/icons/folder-open.js';
 
 interface PatientDossierProps {
   clinicalUnavailable?: boolean;

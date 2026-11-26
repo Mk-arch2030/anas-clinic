@@ -2,19 +2,17 @@ import { clinicWorkingDate } from '../integration/clinic-boundary';
 import React from 'react';
 import { ClinicDayRecord, ActorRole, OperatingMode } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
-import {
-  Stethoscope,
-  UserCheck,
-  Calendar,
-  Lock,
-  Unlock,
-  Languages,
-  Users,
-  Shield,
-  Clock,
-  Sun,
-  Moon,
-} from 'lucide-react';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
+import UserCheck from 'lucide-react/dist/esm/icons/user-check.js';
+import Calendar from 'lucide-react/dist/esm/icons/calendar.js';
+import Lock from 'lucide-react/dist/esm/icons/lock.js';
+import Unlock from 'lucide-react/dist/esm/icons/lock-open.js';
+import Languages from 'lucide-react/dist/esm/icons/languages.js';
+import Users from 'lucide-react/dist/esm/icons/users.js';
+import Shield from 'lucide-react/dist/esm/icons/shield.js';
+import Clock from 'lucide-react/dist/esm/icons/clock.js';
+import Sun from 'lucide-react/dist/esm/icons/sun.js';
+import Moon from 'lucide-react/dist/esm/icons/moon.js';
 
 interface HeaderProps {
   serverMode?: boolean;

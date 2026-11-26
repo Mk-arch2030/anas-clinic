@@ -10,24 +10,22 @@ import {
 } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
 import { calculateDetailedAge } from '../domain/patientAge';
-import {
-  Stethoscope,
-  Activity,
-  ClipboardList,
-  FlaskConical,
-  Pill,
-  CheckCircle2,
-  AlertTriangle,
-  Printer,
-  ShieldCheck,
-  Plus,
-  Trash2,
-  Lock,
-  ArrowRight,
-  LogOut,
-  Calendar,
-  Sparkles,
-} from 'lucide-react';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
+import Activity from 'lucide-react/dist/esm/icons/activity.js';
+import ClipboardList from 'lucide-react/dist/esm/icons/clipboard-list.js';
+import FlaskConical from 'lucide-react/dist/esm/icons/flask-conical.js';
+import Pill from 'lucide-react/dist/esm/icons/pill.js';
+import CheckCircle2 from 'lucide-react/dist/esm/icons/circle-check.js';
+import AlertTriangle from 'lucide-react/dist/esm/icons/triangle-alert.js';
+import Printer from 'lucide-react/dist/esm/icons/printer.js';
+import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
+import Plus from 'lucide-react/dist/esm/icons/plus.js';
+import Trash2 from 'lucide-react/dist/esm/icons/trash-2.js';
+import Lock from 'lucide-react/dist/esm/icons/lock.js';
+import ArrowRight from 'lucide-react/dist/esm/icons/arrow-right.js';
+import LogOut from 'lucide-react/dist/esm/icons/log-out.js';
+import Calendar from 'lucide-react/dist/esm/icons/calendar.js';
+import Sparkles from 'lucide-react/dist/esm/icons/sparkles.js';
 
 interface DoctorConsultationProps {
   visit: VisitRecord;

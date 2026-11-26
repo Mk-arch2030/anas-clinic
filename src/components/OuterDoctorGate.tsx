@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { LockKeyhole, ShieldCheck, Stethoscope, Users, AlertTriangle, LogOut } from 'lucide-react';
+import LockKeyhole from 'lucide-react/dist/esm/icons/lock-keyhole.js';
+import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
+import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
+import Users from 'lucide-react/dist/esm/icons/users.js';
+import AlertTriangle from 'lucide-react/dist/esm/icons/triangle-alert.js';
+import LogOut from 'lucide-react/dist/esm/icons/log-out.js';
 import { ConnectedPatientSession } from '../integration/connected-patient-session';
 import { DoctorSessionProvider } from '../integration/doctor-session-context';
 import { createWebApi, connectedMode } from '../integration/web-api-client';
