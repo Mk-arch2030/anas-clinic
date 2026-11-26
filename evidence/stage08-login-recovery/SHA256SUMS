@@ -1,0 +1,5 @@
+daa2b58eece38cb8606fec11ae6e43cd006b108cb4b03b32943e9e3eb997a9eb  evidence/stage08-login-recovery/focused.log
+b83092a479b2c0f664c5160ebe118ca2ad13065f3a95d63d0f54b6b9e4c07b58  evidence/stage08-login-recovery/full-suite.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  evidence/stage08-login-recovery/diff-check.log
+0b3ff20909fdd194efe5eabbb5206680607f3763422f857ff2a8e1ae7813600b  evidence/stage08-login-recovery/RESULTS.txt
+0da885dc055656e94489ef252ea08e1e540745b8312bcf4ce7ba2542b9d68989  src/integration/session-coordinator.test.ts

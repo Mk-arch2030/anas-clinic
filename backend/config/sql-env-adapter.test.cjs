@@ -1,0 +1,16 @@
+'use strict';
+const test = require('node:test'); const assert = require('node:assert/strict');
+const fs = require('node:fs'); const path = require('node:path'); const ts = require('typescript');
+const src = fs.readFileSync(path.resolve(__dirname, '../../server.ts'), 'utf8');
+const block = src.split('\n// <sql-env-adapter>')[1].split('\n').slice(1).join('\n').split('// </sql-env-adapter>')[0];
+const js = ts.transpileModule(block + '\nmodule.exports = { applySqlEnv };', { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const m = { exports: {} }; new Function('module', 'exports', js)(m, m.exports);
+const { applySqlEnv } = m.exports;
+const base = { SQL_HOST: '/cloudsql/p:r:i', SQL_USER: 'u@x', SQL_PASSWORD: 'p/w:#?', SQL_DB_NAME: 'vip_clinic' };
+const vip = { VIP_EXPECTED_DATABASE: 'vip_clinic', VIP_TRUSTED_ORIGIN: 'https://x.example' };
+test('SQLA-01 demo stays demo: SQL_* alone changes nothing', () => { const e = { ...base }; assert.equal(applySqlEnv(e), false); assert.equal(e.DATABASE_URL, undefined); });
+test('SQLA-02 VIP guards are never inferred', () => { const e = { ...base, VIP_EXPECTED_DATABASE: 'vip_clinic' }; assert.equal(applySqlEnv(e), false); assert.equal(e.DATABASE_URL, undefined); });
+test('SQLA-03 existing DATABASE_URL wins untouched', () => { const e = { ...base, ...vip, DATABASE_URL: 'postgresql://a@b/c' }; assert.equal(applySqlEnv(e), false); assert.equal(e.DATABASE_URL, 'postgresql://a@b/c'); });
+test('SQLA-04 socket host with encoded credentials', () => { const e = { ...base, ...vip }; assert.equal(applySqlEnv(e), true); const u = new URL(e.DATABASE_URL); assert.equal(decodeURIComponent(u.username), 'u@x'); assert.equal(decodeURIComponent(u.password), 'p/w:#?'); assert.equal(u.searchParams.get('host'), '/cloudsql/p:r:i'); assert.equal(u.pathname, '/vip_clinic'); });
+test('SQLA-05 tcp host', () => { const e = { ...base, ...vip, SQL_HOST: '10.1.2.3' }; applySqlEnv(e); assert.equal(new URL(e.DATABASE_URL).hostname, '10.1.2.3'); });
+test('SQLA-06 name mismatch and partial SQL_* fail closed', () => { assert.throws(() => applySqlEnv({ ...base, ...vip, SQL_DB_NAME: 'other' })); assert.throws(() => applySqlEnv({ SQL_HOST: 'h', ...vip })); });

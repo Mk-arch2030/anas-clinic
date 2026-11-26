@@ -1,0 +1,52 @@
+{
+  "name": "react-example",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "test": "node --test application/tests/generate-clinic-patient-number.test.js application/tests/patient-age-contract-09.test.js application/tests/register-new-patient.test.js application/tests/retrieve-existing-patient.test.js backend/api/controllers/retrieve-existing-patient-controller.test.js backend/api/routes/patient-routes.test.js backend/persistence/patient-repository.test.js application/tests/clinic-day-persistence.test.js",
+    "test:active": "node --import tsx --test application/tests/generate-clinic-patient-number.test.js application/tests/patient-age-contract-09.test.js application/tests/register-new-patient.test.js application/tests/retrieve-existing-patient.test.js backend/api/controllers/retrieve-existing-patient-controller.test.js backend/api/routes/patient-routes.test.js backend/persistence/patient-repository.test.js application/tests/clinic-day-persistence.test.js backend/api/patient-registration-composition.test.js backend/api/patient-registration-runtime.test.js src/services/clinic-authority-p37b.test.ts",
+    "test:all": "node scripts/run-all-tests.cjs",
+    "test:historical": "node --import tsx --test src/services/clinic-authority-p37a.test.ts",
+    "test:spec": "node --import tsx --test --test-reporter=spec $(git ls-files \"*test.js\" \"*test.cjs\" \"*test.ts\" \"*test.tsx\" | grep -v \"^src/services/clinic-authority-p37a\\.test\\.ts$\")",
+    "start": "NODE_ENV=production node dist/server.cjs",
+    "dev:vite": "vite --port=3000 --host=0.0.0.0"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/pg": "^8.23.1",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "express": "^4.21.2",
+    "fastify": "^5.12.5",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "pg": "^8.23.1",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.28.2",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "5.9.3"
+  }
+}

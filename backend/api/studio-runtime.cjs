@@ -1,0 +1,91 @@
+'use strict';
+// Studio / Cloud Run adapter, isolated-copy addition. Importing opens no listener and no pool.
+// Replaces the Termux loopback guards with: expected-database check, bootstrap-ledger check,
+// trusted-origin + forwarded-proto checks. Never migrates or seeds at startup.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Fastify = require('fastify');
+const { verifyStudioDatabase } = require('../persistence/studio-bootstrap.cjs');
+const { composeSecuredPatients } = require('./secured-patient-composition');
+const { clearRejectedSession } = require('./expired-session-cookie.cjs');
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+
+function loadStudioConfig(env = process.env) {
+  const need = name => { assert.ok(typeof env[name] === 'string' && env[name].length > 0, name + ' is required'); return env[name]; };
+  need('DATABASE_URL');
+  const expectedDatabase = need('VIP_EXPECTED_DATABASE');
+  assert.match(expectedDatabase, /^[a-z][a-z0-9_]{2,62}$/);
+  const trustedOrigin = need('VIP_TRUSTED_ORIGIN');
+  const u = new URL(trustedOrigin);
+  assert.ok(u.protocol === 'https:' && u.origin === trustedOrigin && !u.username && !u.password, 'Trusted origin must be a bare https origin');
+  const port = Number(env.PORT ?? 8080);
+  assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
+  return { expectedDatabase, trustedOrigin, host: u.host, port, assetsDirectory: env.VIP_ASSETS_DIR ?? path.resolve(__dirname, '../../dist') };
+}
+
+function loadAssets(dir) {
+  assert.ok(fs.statSync(dir).isDirectory(), 'Built assets directory required');
+  const routes = new Map();
+  (function walk(d, rel) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      assert.ok(!e.isSymbolicLink(), 'Symlink in assets');
+      if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/');
+      else { const t = TYPES[path.extname(e.name)]; assert.ok(t, 'Unexpected asset type: ' + e.name);
+        routes.set('/' + rel + e.name, { type: t, bytes: fs.readFileSync(path.join(d, e.name)) }); }
+    }
+  })(dir, '');
+  assert.ok(routes.has('/index.html'), 'index.html required');
+  routes.set('/', routes.get('/index.html'));
+  return routes;
+}
+
+// The server stamps the one origin it trusts into index.html; the client enters connected mode only on an exact match.
+function stampOrigin(routes, trustedOrigin) {
+  const html = routes.get('/index.html').bytes.toString('utf8');
+  assert.ok(!html.includes('vip-connected-origin'), 'index.html already stamped');
+  assert.ok(html.includes('<head>'), 'index.html needs a <head>');
+  const asset = { type: routes.get('/index.html').type, bytes: Buffer.from(html.replace('<head>', '<head><meta name="vip-connected-origin" content="' + trustedOrigin + '">'), 'utf8') };
+  const out = new Map(routes); out.set('/index.html', asset); out.set('/', asset);
+  return out;
+}
+
+const approved = new WeakSet();
+
+async function buildStudioRuntime({ pool, auth, config, assets } = {}) {
+  assert.ok(pool && typeof pool.connect === 'function');
+  assert.ok(auth && ['login', 'current', 'logout', 'withAuthorized'].every(k => typeof auth[k] === 'function'));
+  assert.ok(config && config.trustedOrigin && config.host);
+  const routes = stampOrigin(assets ?? loadAssets(config.assetsDirectory), config.trustedOrigin);
+  await verifyStudioDatabase(pool, { expectedDatabase: config.expectedDatabase });
+  const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 4096, requestTimeout: 15000, connectionTimeout: 15000, keepAliveTimeout: 5000 });
+  try {
+    app.addHook('onRequest', async (request, reply) => {
+      // Cloud Run terminates TLS and forwards plain HTTP with x-forwarded-proto.
+      if (request.headers['x-forwarded-proto'] !== 'https') return reply.code(403).send({ error: 'Protected transport required' });
+      if (request.headers.host !== config.host) return reply.code(400).send({ error: 'Invalid request' });
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('Cache-Control', 'no-store');
+      reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    });
+    app.addHook('onSend', clearRejectedSession);
+    await composeSecuredPatients(app, { auth, trustedOrigin: config.trustedOrigin, enableCaseCreate: true, enableClinicDay: true, enableDelegation: true, enableArrival: true, enableVisitStart: true, enableOperationalView: true, enableEncounterStart: true, enableConsultation: true });
+    for (const [url, asset] of routes) app.get(url, async (_r, reply) => reply.type(asset.type).send(asset.bytes));
+    app.setNotFoundHandler((_r, reply) => reply.code(404).send({ error: 'Not found' }));
+    app.setErrorHandler((_e, _r, reply) => reply.code(503).send({ error: 'Service unavailable' }));
+    await app.ready();
+    approved.add(app);
+    return app;
+  } catch (error) { await app.close().catch(() => {}); throw error; }
+}
+
+async function listenStudioRuntime(app, config, token) {
+  assert.equal(token, 'VIP_STUDIO_LISTEN');
+  assert.ok(approved.has(app), 'Listener requires a successfully guarded app');
+  approved.delete(app);
+  return app.listen({ host: '0.0.0.0', port: config.port });
+}
+
+module.exports = { loadStudioConfig, loadAssets, stampOrigin, buildStudioRuntime, listenStudioRuntime };
