@@ -13,6 +13,7 @@ import Shield from 'lucide-react/dist/esm/icons/shield.js';
 import Clock from 'lucide-react/dist/esm/icons/clock.js';
 import Sun from 'lucide-react/dist/esm/icons/sun.js';
 import Moon from 'lucide-react/dist/esm/icons/moon.js';
+import { LiveClock } from './LiveClock';
 
 interface HeaderProps {
   serverMode?: boolean;
@@ -143,6 +144,8 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             </>}
+
+            <LiveClock language={language} />
 
             {/* Theme Switch — Presentation Preference */}
             <button
