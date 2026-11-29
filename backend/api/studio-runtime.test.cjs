@@ -113,8 +113,21 @@ test('config parses the emergency lockdown flag', () => {
 test('clientSource prefers the Cloud Run real client IP and falls back safely', () => {
   const req = (headers, ip) => ({ headers, raw: { socket: { remoteAddress: ip } } });
   assert.equal(R.clientSource(req({ 'x-forwarded-for': '203.0.113.7' }, '10.0.0.1')), '203.0.113.7');
-  assert.equal(R.clientSource(req({ 'x-forwarded-for': '1.1.1.1, 203.0.113.7, 10.0.0.9' }, '10.0.0.1')), '203.0.113.7');
+  assert.equal(R.clientSource(req({ 'x-forwarded-for': '1.1.1.1, 203.0.113.7' }, '10.0.0.1')), '203.0.113.7');
+  assert.equal(R.clientSource(req({ 'x-forwarded-for': '1.1.1.1, 203.0.113.7, 10.0.0.9' }, '10.0.0.1'), 2), '203.0.113.7');
+  assert.equal(R.clientSource(req({ 'x-forwarded-for': '203.0.113.7' }, '10.0.0.1'), 2), '10.0.0.1');
   assert.equal(R.clientSource(req({}, '10.0.0.1')), '10.0.0.1');
+});
+test('a forged X-Forwarded-For cannot choose the rate-limit source', () => {
+  const req = { headers: { 'x-forwarded-for': '9.9.9.9, 203.0.113.7' }, raw: { socket: { remoteAddress: '10.0.0.1' } } };
+  assert.equal(R.clientSource(req), '203.0.113.7');
+});
+test('rate limiter keeps counters when the bucket table fills (no clear-all reset)', () => {
+  const rl = R.createRateLimiter({ limit: 2, windowMs: 60000, maxBuckets: 5 });
+  rl('victim'); rl('victim');
+  assert.ok(rl('victim') > 0);
+  for (let i = 0; i < 50; i++) rl('forged-' + i);
+  assert.ok(rl('victim') > 0, 'victim stays limited after the flood');
 });
 test('lockdown blocks logins and writes but keeps reads, and the per-source budget returns 429', async () => {
   const pool = fakeDb({ ledger: B.readPlan().map(p => ({ name: p.name, sha256: p.sha })) });

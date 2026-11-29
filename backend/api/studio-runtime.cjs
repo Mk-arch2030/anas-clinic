@@ -56,13 +56,18 @@ const approved = new WeakSet();
 
 // Emergency lockdown (VIP_LOCKDOWN=1): logins and every write stop with 503; reads for
 // already-signed-in users keep working. A fixed-window per-source budget guards every route.
-function createRateLimiter({ limit = 600, windowMs = 60000 } = {}) {
+function createRateLimiter({ limit = 600, windowMs = 60000, maxBuckets = 10000 } = {}) {
   const buckets = new Map();
   return source => {
     const now = Date.now();
+    if (buckets.size >= maxBuckets && !buckets.has(source)) {
+      // Table full: drop expired windows. Never wipe live counters (forged sources could use that
+      // to reset a real caller's budget). If still full, new sources share one overflow budget.
+      for (const [k, v] of buckets) if (now >= v.reset) buckets.delete(k);
+      if (buckets.size >= maxBuckets) source = '__overflow__';
+    }
     let b = buckets.get(source);
     if (!b || now >= b.reset) { b = { count: 0, reset: now + windowMs }; buckets.set(source, b); }
-    if (buckets.size > 10000) buckets.clear();
     b.count++;
     return b.count <= limit ? 0 : Math.ceil((b.reset - now) / 1000);
   };
