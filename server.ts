@@ -31,9 +31,24 @@ try { applySqlEnv(process.env); } catch { process.stderr.write('Invalid SQL_* co
 const names = ['DATABASE_URL', 'VIP_EXPECTED_DATABASE', 'VIP_TRUSTED_ORIGIN'] as const;
 const present = names.filter(n => typeof process.env[n] === 'string' && process.env[n] !== '');
 
+// Demo-mode hardening headers. Production (static dist) gets a strict CSP: the built bundle
+// needs no inline scripts. Dev (Vite) needs inline scripts and the HMR websocket, so it gets
+// the relaxed DEV variant. Either way: no framing, no sniffing, no referrer, no stored cache.
+const CSP_SHARED = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+const CSP_PROD = "default-src 'self'; script-src 'self'; connect-src 'self'; " + CSP_SHARED;
+const CSP_DEV = "default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; " + CSP_SHARED;
+
 async function demo() {
   const app = express();
+  app.disable('x-powered-by');
   const production = process.env.NODE_ENV === 'production';
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', production ? CSP_PROD : CSP_DEV);
+    next();
+  });
   if (production) {
     const dist = path.resolve(process.cwd(), 'dist');
     app.use(express.static(dist));

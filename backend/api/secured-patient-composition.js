@@ -1,6 +1,7 @@
 'use strict';
 
 const { AuthError } = require('../auth/errors');
+const { clientSource } = require('./client-source.cjs');
 const { PatientRepository } = require('../persistence/patient-repository');
 const { registerNewPatient } = require('../../application/services/register-new-patient');
 const { retrieveExistingPatient } = require('../../application/services/retrieve-existing-patient');
@@ -74,7 +75,7 @@ async function composeSecuredPatients(app, { auth, trustedOrigin, enableCaseCrea
       if (!body || typeof body !== 'object' || Array.isArray(body) ||
           Object.keys(body).some(k => !['loginLabel','password'].includes(k))) throw new AuthError(400);
       const result = await auth.login({ loginLabel: body.loginLabel, password: body.password,
-        source: request.raw.socket.remoteAddress, priorToken: cookieToken(request.headers.cookie) });
+        source: clientSource(request), priorToken: cookieToken(request.headers.cookie) });
       reply.header('Set-Cookie', `${COOKIE}=${result.token}${COOKIE_OPTIONS}; Expires=${new Date(result.expires).toUTCString()}`);
       return { authenticated: true };
     });

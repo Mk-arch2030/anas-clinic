@@ -23,7 +23,7 @@ function loadStudioConfig(env = process.env) {
   assert.ok(u.protocol === 'https:' && u.origin === trustedOrigin && !u.username && !u.password, 'Trusted origin must be a bare https origin');
   const port = Number(env.PORT ?? 8080);
   assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
-  return { expectedDatabase, trustedOrigin, host: u.host, port, assetsDirectory: env.VIP_ASSETS_DIR ?? path.resolve(__dirname, '../../dist') };
+  return { expectedDatabase, trustedOrigin, host: u.host, port, assetsDirectory: env.VIP_ASSETS_DIR ?? path.resolve(__dirname, '../../dist'), lockdown: env.VIP_LOCKDOWN === '1' };
 }
 
 function loadAssets(dir) {
@@ -54,11 +54,26 @@ function stampOrigin(routes, trustedOrigin) {
 
 const approved = new WeakSet();
 
+// Emergency lockdown (VIP_LOCKDOWN=1): logins and every write stop with 503; reads for
+// already-signed-in users keep working. A fixed-window per-source budget guards every route.
+function createRateLimiter({ limit = 600, windowMs = 60000 } = {}) {
+  const buckets = new Map();
+  return source => {
+    const now = Date.now();
+    let b = buckets.get(source);
+    if (!b || now >= b.reset) { b = { count: 0, reset: now + windowMs }; buckets.set(source, b); }
+    if (buckets.size > 10000) buckets.clear();
+    b.count++;
+    return b.count <= limit ? 0 : Math.ceil((b.reset - now) / 1000);
+  };
+}
+
 async function buildStudioRuntime({ pool, auth, config, assets } = {}) {
   assert.ok(pool && typeof pool.connect === 'function');
   assert.ok(auth && ['login', 'current', 'logout', 'withAuthorized'].every(k => typeof auth[k] === 'function'));
   assert.ok(config && config.trustedOrigin && config.host);
   const routes = stampOrigin(assets ?? loadAssets(config.assetsDirectory), config.trustedOrigin);
+  const rateLimit = createRateLimiter(config.rateLimit);
   await verifyStudioDatabase(pool, { expectedDatabase: config.expectedDatabase });
   const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 4096, requestTimeout: 15000, connectionTimeout: 15000, keepAliveTimeout: 5000 });
   try {
@@ -66,6 +81,9 @@ async function buildStudioRuntime({ pool, auth, config, assets } = {}) {
       // Cloud Run terminates TLS and forwards plain HTTP with x-forwarded-proto.
       if (request.headers['x-forwarded-proto'] !== 'https') return reply.code(403).send({ error: 'Protected transport required' });
       if (request.headers.host !== config.host) return reply.code(400).send({ error: 'Invalid request' });
+      if (config.lockdown === true && request.method !== 'GET' && request.method !== 'HEAD') return reply.code(503).send({ error: 'Service locked down' });
+      const retryAfter = rateLimit(clientSource(request));
+      if (retryAfter > 0) { reply.header('Retry-After', String(retryAfter)); return reply.code(429).send({ error: 'Too many requests' }); }
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cache-Control', 'no-store');
       reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
@@ -88,4 +106,6 @@ async function listenStudioRuntime(app, config, token) {
   return app.listen({ host: '0.0.0.0', port: config.port });
 }
 
-module.exports = { loadStudioConfig, loadAssets, stampOrigin, buildStudioRuntime, listenStudioRuntime };
+const { clientSource } = require('./client-source.cjs');
+
+module.exports = { loadStudioConfig, loadAssets, stampOrigin, buildStudioRuntime, listenStudioRuntime, createRateLimiter, clientSource };

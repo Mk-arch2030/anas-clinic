@@ -104,3 +104,35 @@ test('origin stamping refuses double stamp or headless html', () => {
   assert.throws(() => R.stampOrigin(once, ORIGIN), /already/);
   assert.throws(() => R.stampOrigin(new Map([['/index.html', { type: 'text/html', bytes: Buffer.from('x') }]]), ORIGIN), /head/);
 });
+test('config parses the emergency lockdown flag', () => {
+  const base = { DATABASE_URL: 'postgres://u:secret@h/db', VIP_EXPECTED_DATABASE: DB, VIP_TRUSTED_ORIGIN: ORIGIN };
+  assert.equal(R.loadStudioConfig(base).lockdown, false);
+  assert.equal(R.loadStudioConfig({ ...base, VIP_LOCKDOWN: '1' }).lockdown, true);
+  assert.equal(R.loadStudioConfig({ ...base, VIP_LOCKDOWN: 'yes' }).lockdown, false);
+});
+test('clientSource prefers the Cloud Run real client IP and falls back safely', () => {
+  const req = (headers, ip) => ({ headers, raw: { socket: { remoteAddress: ip } } });
+  assert.equal(R.clientSource(req({ 'x-forwarded-for': '203.0.113.7' }, '10.0.0.1')), '203.0.113.7');
+  assert.equal(R.clientSource(req({ 'x-forwarded-for': '1.1.1.1, 203.0.113.7, 10.0.0.9' }, '10.0.0.1')), '203.0.113.7');
+  assert.equal(R.clientSource(req({}, '10.0.0.1')), '10.0.0.1');
+});
+test('lockdown blocks logins and writes but keeps reads, and the per-source budget returns 429', async () => {
+  const pool = fakeDb({ ledger: B.readPlan().map(p => ({ name: p.name, sha256: p.sha })) });
+  const guarded = { ...config, lockdown: true, rateLimit: { limit: 3, windowMs: 60000 } };
+  const app = await R.buildStudioRuntime({ pool, auth, config: guarded, assets });
+  const t = x => app.inject(x);
+  assert.equal((await t({ url: '/', headers: H })).statusCode, 200);
+  const post = () => t({ method: 'POST', url: '/auth/login', headers: { ...H, 'content-type': 'application/json', origin: ORIGIN }, payload: { loginLabel: 'DOC1', password: 'x' } });
+  assert.equal((await post()).statusCode, 503);
+  assert.equal((await post()).statusCode, 503);
+  assert.equal((await t({ url: '/', headers: H })).statusCode, 200);
+  assert.equal((await t({ url: '/', headers: H })).statusCode, 200);
+  assert.equal((await t({ url: '/', headers: H })).statusCode, 429);
+  await app.close();
+  const open = await R.buildStudioRuntime({ pool, auth, config: { ...config, rateLimit: { limit: 3, windowMs: 1 } }, assets });
+  const t2 = x => open.inject(x);
+  assert.equal((await t2({ url: '/', headers: H })).statusCode, 200);
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal((await t2({ url: '/', headers: H })).statusCode, 200);
+  await open.close();
+});
