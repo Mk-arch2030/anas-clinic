@@ -13,6 +13,7 @@ import { browserRegistrationJournal } from '../integration/registration-uncertai
 import { createProtectedIntakeDraft } from '../integration/protected-intake-draft';
 import type { ProtectedIntakeDraft } from '../integration/protected-intake-draft-types';
 import { NurseWorkSurface } from './NurseWorkSurface';
+import { ExitControlContext } from '../integration/exit-control-context';
 import { ProtectedIntakeDraftContext } from '../integration/protected-intake-draft-context';
 
 /** No browser-stored identity or role is accepted as a clinic entrance credential. */
@@ -98,20 +99,16 @@ function ProtectedDoctorEntrance({ children }: { children: React.ReactNode }) {
     if (view.state !== 'authenticated') setPassword('');
   }, [view.state]);
   if (mayEnterDoctorClinic(view)) {
-    return <DoctorSessionProvider model={model}><ProtectedIntakeDraftContext.Provider value={draftAccess}><div data-roby-gate="inside">
+    const exitControl = { disabled: view.busy || view.registrationUnconfirmed, exit: () => { draftStore.clear(); verifiedActor.current = null; void model.logout(); } };
+    return <DoctorSessionProvider model={model}><ExitControlContext.Provider value={exitControl}><ProtectedIntakeDraftContext.Provider value={draftAccess}><div data-roby-gate="inside">
       <div className="no-print theme-surface border-b theme-border px-4 py-3 flex flex-wrap justify-between items-center gap-3">
         <div className="flex items-center gap-2 theme-text-primary text-sm font-semibold">
           <ShieldCheck className="w-5 h-5" />
           {tr('العيادة تحت ولاية الدكتور انس — جلسة موثقة', 'Dr. Anas Clinic — verified doctor session')}
         </div>
-        <button type="button" disabled={view.busy || view.registrationUnconfirmed}
-          onClick={() => { draftStore.clear(); verifiedActor.current = null; void model.logout(); }}
-          className="theme-action-primary rounded-lg px-4 py-2 text-sm flex items-center gap-2 disabled:opacity-50">
-          <LogOut className="w-4 h-4" />{tr('إغلاق العيادة والخروج', 'Lock clinic and sign out')}
-        </button>
       </div>
       {children}
-    </div></ProtectedIntakeDraftContext.Provider></DoctorSessionProvider>;
+    </div></ProtectedIntakeDraftContext.Provider></ExitControlContext.Provider></DoctorSessionProvider>;
   }
   // A verified, active Nurse gets the operational surface only. It is not the Doctor clinic and has no Doctor entry.
   if (view.state === 'authenticated' && view.session?.role === 'Nurse' && view.session.lifecycle === 'ACTIVE' && !view.logoutUnconfirmed && !view.registrationUnconfirmed) {

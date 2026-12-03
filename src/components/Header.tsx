@@ -14,6 +14,7 @@ import Clock from 'lucide-react/dist/esm/icons/clock.js';
 import Sun from 'lucide-react/dist/esm/icons/sun.js';
 import Moon from 'lucide-react/dist/esm/icons/moon.js';
 import { LiveClock } from './LiveClock';
+import { ExitButton } from './ExitButton';
 
 interface HeaderProps {
   serverMode?: boolean;
@@ -79,6 +80,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right Action Controls: Actor Switcher, Mode, Language, Clinic Day */}
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs">
+            <ExitButton language={language} />
             {serverMode ? (
               <div className="flex items-center gap-2 p-2 theme-surface-nested rounded-lg border theme-border">
                 <Shield className="w-4 h-4 theme-text-technical" />

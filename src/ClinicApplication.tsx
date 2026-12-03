@@ -8,7 +8,8 @@ import type { ClinicBoundary, ClinicData, ClinicPatient } from './integration/cl
 import type { Registration } from './integration/basic-patient';
 import { translations, Language } from './i18n/translations';
 import { Header } from './components/Header';
-import { NurseGrantsPanel } from './components/NurseGrantsPanel';
+import { StaffManagement } from './components/StaffManagement';
+import Settings2 from 'lucide-react/dist/esm/icons/settings-2.js';
 import { SystemInstructions } from './components/SystemInstructions';
 import { DailyCensus } from './components/DailyCensus';
 import { PatientIntake } from './components/PatientIntake';
@@ -29,7 +30,7 @@ const PatientDossier = lazy(() => import('./components/PatientDossier').then((m)
 const DoctorConsultation = lazy(() => import('./components/DoctorConsultation').then((m) => ({ default: m.DoctorConsultation })));
 const PrintPrescriptionModal = lazy(() => import('./components/PrintPrescriptionModal').then((m) => ({ default: m.PrintPrescriptionModal })));
 
-type MainTab = 'CENSUS' | 'INTAKE' | 'DOSSIER' | 'CONSULTATION' | 'DIRECTORY' | 'SYSTEM';
+type MainTab = 'CENSUS' | 'STAFF' | 'INTAKE' | 'DOSSIER' | 'CONSULTATION' | 'DIRECTORY' | 'SYSTEM';
 
 export function ClinicApplication({ boundary, casePanel, sessionNotice, directoryActions }: { boundary: ClinicBoundary; casePanel?: (patient: ClinicPatient | null, language: Language) => React.ReactNode; sessionNotice?: (language: Language) => React.ReactNode; directoryActions?: (patient: ClinicPatient, language: Language, onSaved: (cpn: string) => void) => React.ReactNode }) {
   const protectedMode = boundary.protectedMode;
@@ -439,6 +440,22 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               </span>}
             </button>
 
+            {protectedMode && storeState.actorRole === 'Doctor' && (
+            <button
+              type="button"
+              disabled={blocked}
+              onClick={() => setActiveTab('STAFF')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                activeTab === 'STAFF'
+                  ? 'theme-action-primary text-white shadow-xs'
+                  : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
+              }`}
+            >
+              <Settings2 className="w-4 h-4" />
+              <span>{language === 'ar' ? 'إدارة العيادة والطاقم' : 'Clinic & Staff'}</span>
+            </button>
+            )}
+
             {/* System instructions tab stays last: reference material, not a workflow. */}
             {protectedMode && (
             <button
@@ -532,13 +549,13 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
           />
         )}
 
-        {activeTab === 'CONSULTATION' && protectedMode && <p role="status" className="theme-text-muted text-sm">{language === 'ar' ? 'الكشف والروشتة بيحصلوا من ملف المريض. التعليمات وصلاحيات الممرض في تبويب تعليمات النظام.' : 'Encounter and prescription work happens from the patient file. Instructions and nurse permissions live in the System Instructions tab.'}</p>}
+        {activeTab === 'CONSULTATION' && protectedMode && <p role="status" className="theme-text-muted text-sm">{language === 'ar' ? 'الكشف والروشتة بيحصلوا من ملف المريض. التعليمات في تبويب تعليمات النظام وصلاحيات الممرض في تبويب إدارة العيادة والطاقم.' : 'Encounter and prescription work happens from the patient file. Instructions live in the System Instructions tab and nurse permissions in the Clinic & Staff tab.'}</p>}
         {activeTab === 'SYSTEM' && protectedMode && (
           <>
             <SystemInstructions language={language} capabilitiesNotice={unsupportedNotice} />
-            {storeState.actorRole === 'Doctor' && <NurseGrantsPanel boundary={boundary} language={language} />}
           </>
         )}
+        {activeTab === 'STAFF' && protectedMode && storeState.actorRole === 'Doctor' && <StaffManagement boundary={boundary} language={language} />}
         {activeTab === 'DOSSIER' && !selectedPatient && <p role="status">{language === 'ar' ? 'اختر مريضًا من البحث أو دليل المرضى لفتح ملفه.' : 'Select a patient through intake lookup or the directory to open the dossier.'}</p>}
         {activeTab === 'CONSULTATION' && !protectedMode &&
           activeConsultationVisit &&

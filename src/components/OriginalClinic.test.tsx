@@ -130,6 +130,8 @@ test('real external gate renders entrance first, then original clinic, and locks
   await submit();assert.equal(loginCalls,1);assert.ok(document.querySelector('[data-roby-gate="inside"]'));assert.ok(document.querySelector('input[type="date"]'));
   const lock=[...document.querySelectorAll('button')].find(b=>b.textContent!.includes('إغلاق العيادة'));assert.ok(lock);
   await act(async()=>lock!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));
+  const yes=[...document.querySelectorAll('button')].find(b=>b.textContent!.includes('نعم، اقفل'));assert.ok(yes,'exit asks for confirmation first');
+  await act(async()=>{yes!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true}));await new Promise(setImmediate);});
   assert.ok(document.querySelector('[data-roby-gate="outside"]'));assert.equal(document.querySelector('input[type="date"]'),null);
  }finally{await act(async()=>root.unmount());globalThis.fetch=oldFetch;}
 });
@@ -454,6 +456,11 @@ test('SRR-01: explicit logout destroys draft before same doctor logs in again', 
         new dom.window.MouseEvent('click', { bubbles: true })
       );
     });
+    const confirmYes = [...document.querySelectorAll('button')].find(b => b.textContent!.includes('نعم، اقفل'));
+    assert.ok(confirmYes, 'exit asks for confirmation first');
+    await act(async () => {
+      confirmYes!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    });
 
     assert.equal(logoutCalls, 1);
     assert.ok(document.querySelector('[data-roby-gate="outside"]'));
@@ -702,7 +709,13 @@ test('connected case and arrival panels render in the patient file tab only; rem
     assert.equal(document.querySelector('[data-testid="case-panel"]'), null);
     assert.ok(document.body.textContent!.includes('المتصل بالخادم:'), 'capabilities text lives in the system tab');
     assert.ok(document.body.textContent!.includes('لا توجد نسخة احتياطية'), 'clarifications are rendered');
-    assert.ok(document.querySelector('[aria-label="صلاحيات الممرض"]'), 'grants box lives in the system tab');
+    assert.equal(document.querySelector('[aria-label="صلاحيات الممرض"]'), null, 'grants box moved to the staff tab');
+    // Staff tab: Doctor-only, sits before the system tab, holds the grants box.
+    assert.ok(navButtons.at(-2)!.textContent!.includes('إدارة العيادة والطاقم'), 'staff tab sits just before system tab');
+    await click('إدارة العيادة والطاقم');
+    assert.ok(document.querySelector('[data-testid="staff-management"]'));
+    assert.ok(document.querySelector('[aria-label="صلاحيات الممرض"]'), 'grants box lives in the staff tab');
+    assert.ok(document.body.textContent!.includes('سلطات سيادية'), 'sovereign limits shown');
     // Every other tab: no panels.
     for (const label of ['سجل اليوم والزيارات', 'استقبال وتسجيل المرضى', 'دليل المرضى الشامل']) {
       await click(label);
