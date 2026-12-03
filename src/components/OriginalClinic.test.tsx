@@ -667,3 +667,52 @@ test('SRR-01: successful registration isolates the next patient draft', async ()
     globalThis.fetch = oldFetch;
   }
 });
+test('connected case and arrival panels render in the patient file tab only; reminder stays global', async () => {
+  const m = await model();
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => {
+      root.render(<DoctorSessionProvider model={m}><ClinicApplication boundary={createProtectedClinicBoundary(m)} sessionNotice={() => <div data-testid="session-notice">SN</div>} casePanel={() => <div data-testid="case-panel">CP</div>} /></DoctorSessionProvider>);
+    });
+    const tab = (label: string) => {
+      const found = [...document.querySelectorAll('button')].find(b => b.textContent!.includes(label));
+      assert.ok(found, 'tab button: ' + label);
+      return found;
+    };
+    const click = async (label: string) => act(async () => tab(label).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })));
+    // Default tab (daily census): no case panel, no grants box, reminder visible.
+    assert.equal(document.querySelector('[data-testid="case-panel"]'), null);
+    assert.equal(document.querySelector('[aria-label="صلاحيات الممرض"]'), null);
+    assert.ok(document.querySelector('[data-testid="session-notice"]'));
+    assert.ok(!document.body.textContent!.includes('المتصل بالخادم:'), 'long capabilities text must not sit above every tab');
+    // Patient file tab: panels appear.
+    await click('الملف الطبي السريري');
+    assert.ok(document.querySelector('[data-testid="case-panel"]'));
+    assert.ok(document.querySelector('[data-testid="session-notice"]'));
+    assert.ok(!document.body.textContent!.includes('المتصل بالخادم:'), 'capabilities text does not belong in the dossier');
+    // Consultation tab only points to the system tab now; panels stay in the dossier.
+    await click('جلسة الكشف والروشتة');
+    assert.equal(document.querySelector('[data-testid="case-panel"]'), null);
+    assert.ok(!document.body.textContent!.includes('المتصل بالخادم:'), 'capabilities text moved to the system tab');
+    assert.equal(document.querySelector('[aria-label="صلاحيات الممرض"]'), null);
+    // System instructions tab is last in the bar and holds the capabilities text, instructions and grants box.
+    const navButtons = [...document.querySelectorAll('nav button')];
+    assert.ok(navButtons.at(-1)!.textContent!.includes('تعليمات النظام'), 'system tab stays last');
+    await click('تعليمات النظام');
+    assert.equal(document.querySelector('[data-testid="case-panel"]'), null);
+    assert.ok(document.body.textContent!.includes('المتصل بالخادم:'), 'capabilities text lives in the system tab');
+    assert.ok(document.body.textContent!.includes('لا توجد نسخة احتياطية'), 'clarifications are rendered');
+    assert.ok(document.querySelector('[aria-label="صلاحيات الممرض"]'), 'grants box lives in the system tab');
+    // Every other tab: no panels.
+    for (const label of ['سجل اليوم والزيارات', 'استقبال وتسجيل المرضى', 'دليل المرضى الشامل']) {
+      await click(label);
+      assert.equal(document.querySelector('[data-testid="case-panel"]'), null, label);
+      assert.equal(document.querySelector('[aria-label="صلاحيات الممرض"]'), null, label);
+      assert.ok(document.querySelector('[data-testid="session-notice"]'), label);
+      assert.ok(!document.body.textContent!.includes('المتصل بالخادم:'), label);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    m.dispose();
+  }
+});

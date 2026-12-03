@@ -9,6 +9,7 @@ import type { Registration } from './integration/basic-patient';
 import { translations, Language } from './i18n/translations';
 import { Header } from './components/Header';
 import { NurseGrantsPanel } from './components/NurseGrantsPanel';
+import { SystemInstructions } from './components/SystemInstructions';
 import { DailyCensus } from './components/DailyCensus';
 import { PatientIntake } from './components/PatientIntake';
 import { useProtectedIntakeDraft } from './integration/protected-intake-draft-context';
@@ -22,14 +23,15 @@ import Users from 'lucide-react/dist/esm/icons/users.js';
 import RotateCcw from 'lucide-react/dist/esm/icons/rotate-ccw.js';
 import ShieldCheck from 'lucide-react/dist/esm/icons/shield-check.js';
 import CheckCircle from 'lucide-react/dist/esm/icons/circle-check-big.js';
+import ScrollText from 'lucide-react/dist/esm/icons/scroll-text.js';
 
 const PatientDossier = lazy(() => import('./components/PatientDossier').then((m) => ({ default: m.PatientDossier })));
 const DoctorConsultation = lazy(() => import('./components/DoctorConsultation').then((m) => ({ default: m.DoctorConsultation })));
 const PrintPrescriptionModal = lazy(() => import('./components/PrintPrescriptionModal').then((m) => ({ default: m.PrintPrescriptionModal })));
 
-type MainTab = 'CENSUS' | 'INTAKE' | 'DOSSIER' | 'CONSULTATION' | 'DIRECTORY';
+type MainTab = 'CENSUS' | 'INTAKE' | 'DOSSIER' | 'CONSULTATION' | 'DIRECTORY' | 'SYSTEM';
 
-export function ClinicApplication({ boundary, casePanel, directoryActions }: { boundary: ClinicBoundary; casePanel?: (patient: ClinicPatient | null, language: Language) => React.ReactNode; directoryActions?: (patient: ClinicPatient, language: Language, onSaved: (cpn: string) => void) => React.ReactNode }) {
+export function ClinicApplication({ boundary, casePanel, sessionNotice, directoryActions }: { boundary: ClinicBoundary; casePanel?: (patient: ClinicPatient | null, language: Language) => React.ReactNode; sessionNotice?: (language: Language) => React.ReactNode; directoryActions?: (patient: ClinicPatient, language: Language, onSaved: (cpn: string) => void) => React.ReactNode }) {
   const protectedMode = boundary.protectedMode;
   const protectedDraft = useProtectedIntakeDraft();
   const [storeState, setStoreState] = useState<ClinicData>(() =>
@@ -436,6 +438,23 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
                 {storeState.patients.length}
               </span>}
             </button>
+
+            {/* System instructions tab stays last: reference material, not a workflow. */}
+            {protectedMode && (
+            <button
+              type="button"
+              disabled={blocked}
+              onClick={() => setActiveTab('SYSTEM')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                activeTab === 'SYSTEM'
+                  ? 'theme-action-primary text-white shadow-xs'
+                  : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
+              }`}
+            >
+              <ScrollText className="w-4 h-4" />
+              <span>{t.tabSystem}</span>
+            </button>
+            )}
           </div>
         </div>
       </nav>
@@ -455,9 +474,8 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <Suspense fallback={null}>
-        {protectedMode && casePanel?.(selectedPatient, language)}
+        {protectedMode && sessionNotice?.(language)}
         {failure && <p role="alert" className="theme-status-danger mb-4">{failureMessages[failure]?.[language === 'ar' ? 0 : 1] ?? (language === 'ar' ? 'تعذر إتمام الطلب.' : 'Request did not complete.')}</p>}
-        {protectedMode && <p role="status" className="theme-text-muted text-xs mb-4">{unsupportedNotice}</p>}
         {activeTab === 'CENSUS' && (
           <fieldset disabled={clinicalUnavailable}>
           <DailyCensus
@@ -497,6 +515,8 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
           />
         )}
 
+        {/* Connected-mode case/arrival workflow lives in the patient file: both panels need an open patient. */}
+        {activeTab === 'DOSSIER' && protectedMode && casePanel?.(selectedPatient, language)}
         {activeTab === 'DOSSIER' && selectedPatient && (
           <PatientDossier
             clinicalUnavailable={clinicalUnavailable}
@@ -512,7 +532,13 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
           />
         )}
 
-        {activeTab === 'CONSULTATION' && protectedMode && <div className="theme-surface border theme-border rounded-xl p-6">{unsupportedNotice}</div>}
+        {activeTab === 'CONSULTATION' && protectedMode && <p role="status" className="theme-text-muted text-sm">{language === 'ar' ? 'الكشف والروشتة بيحصلوا من ملف المريض. التعليمات وصلاحيات الممرض في تبويب تعليمات النظام.' : 'Encounter and prescription work happens from the patient file. Instructions and nurse permissions live in the System Instructions tab.'}</p>}
+        {activeTab === 'SYSTEM' && protectedMode && (
+          <>
+            <SystemInstructions language={language} capabilitiesNotice={unsupportedNotice} />
+            {storeState.actorRole === 'Doctor' && <NurseGrantsPanel boundary={boundary} language={language} />}
+          </>
+        )}
         {activeTab === 'DOSSIER' && !selectedPatient && <p role="status">{language === 'ar' ? 'اختر مريضًا من البحث أو دليل المرضى لفتح ملفه.' : 'Select a patient through intake lookup or the directory to open the dossier.'}</p>}
         {activeTab === 'CONSULTATION' && !protectedMode &&
           activeConsultationVisit &&
@@ -563,7 +589,6 @@ export function ClinicApplication({ boundary, casePanel, directoryActions }: { b
         )}
         </Suspense>
       </main>
-      {protectedMode && storeState.actorRole === 'Doctor' && <NurseGrantsPanel boundary={boundary} language={language} />}
 
       {/* Certified Printable Prescription Modal */}
       {!protectedMode && printModalOpen && printVisit && printCase && (<Suspense fallback={null}>

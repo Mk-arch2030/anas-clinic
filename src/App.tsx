@@ -11,7 +11,7 @@ const DemoClinic = lazy(() => import('./DemoClinic'));
 function ProtectedClinic({ caseCreateEnabled }: { caseCreateEnabled: boolean }) {
   const model = useDoctorSession();
   const boundary = useMemo(() => createProtectedClinicBoundary(model), [model]);
-  return <ClinicApplication boundary={boundary} casePanel={caseCreateEnabled ? (patient, language) => <><CorrectionReminder model={model} language={language} /><CaseCreatePanel patient={patient} model={model} language={language} /><ArrivalVisitPanel patient={patient} model={model} language={language} /></> : undefined} directoryActions={caseCreateEnabled ? (patient, language, onSaved) => <PatientPersonalEdit patient={patient} model={model} language={language} onSaved={onSaved} /> : undefined} />;
+  return <ClinicApplication boundary={boundary} sessionNotice={(language) => <CorrectionReminder model={model} language={language} />} casePanel={caseCreateEnabled ? (patient, language) => <><CaseCreatePanel patient={patient} model={model} language={language} /><ArrivalVisitPanel patient={patient} model={model} language={language} /></> : undefined} directoryActions={caseCreateEnabled ? (patient, language, onSaved) => <PatientPersonalEdit patient={patient} model={model} language={language} onSaved={onSaved} /> : undefined} />;
 }
 export default function App({ caseCreateEnabled = false }: { caseCreateEnabled?: boolean }) {
   const mode = connectedMode(window.location.origin);

@@ -32,6 +32,7 @@ export const translations = {
     tabPatientChart: 'الملف الطبي السريري (Dossier)',
     tabDoctorConsultation: 'جلسة الكشف والروشتة (Rx)',
     tabPatientDirectory: 'دليل المرضى الشامل',
+    tabSystem: 'تعليمات النظام',
 
     // Census Counters & Filters
     allVisits: 'جميع زيارات اليوم',
@@ -197,6 +198,7 @@ export const translations = {
     tabPatientChart: 'Patient Dossier (Chart)',
     tabDoctorConsultation: 'Doctor Encounter & Rx',
     tabPatientDirectory: 'Longitudinal Directory',
+    tabSystem: 'System Instructions',
 
     // Census Counters & Filters
     allVisits: 'All Daily Visits',
