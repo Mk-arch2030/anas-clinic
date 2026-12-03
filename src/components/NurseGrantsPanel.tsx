@@ -23,11 +23,22 @@ const USE: Record<NurseCapability, { ar: string; en: string } | null> = {
   OPERATIONAL_VIEW: { ar: 'موصّل: قراءة فقط', en: 'connected: read-only' },
   PATIENT_PERSONAL_EDIT: { ar: 'موصّل (مستقل): الاسم والمهنة والتليفون والنوع وتاريخ الميلاد فقط بسبب مكتوب، داخل يوم عيادة مفتوح ولا يعمل أثناء الكشف مع الطبيب. شاشة الممرض تحتاج رؤية اليوم لاختيار المريض. السجل للطبيب فقط', en: 'connected (independent): name, profession, phone, gender and date of birth only, with a written reason, inside an open clinic day and never during the consultation. The Nurse screen needs Today\'s view to pick the patient. History is Doctor only' },
 };
+const FAILURE: Record<string, { ar: string; en: string }> = {
+  unauthorized: { ar: 'الجلسة غير معتمدة (سجّل الدخول من جديد)', en: 'session not accepted (sign in again)' },
+  forbidden: { ar: 'غير مسموح', en: 'not allowed' },
+  'not-found': { ar: 'المسار غير موجود', en: 'route not found' },
+  invalid: { ar: 'طلب غير صالح', en: 'invalid request' },
+  throttled: { ar: 'محاولات كثيرة، انتظر قليلًا', en: 'too many requests, wait a moment' },
+  conflict: { ar: 'تعارض في بيانات التفويض', en: 'delegation data conflict' },
+  unavailable: { ar: 'الخادم غير متاح أو الرد غير مفهوم', en: 'server unavailable or unreadable reply' },
+};
 // Doctor-only. Every capability starts off. Nothing here grants by default; each change is one explicit Doctor action.
 export function NurseGrantsPanel({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {
   const api = boundary.nurseGrants; const ar = language === 'ar';
   const [, tick] = useState(0); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
-  useEffect(() => { void api?.load().catch(e => setError(e.message)).finally(() => tick(n => n + 1)); }, [api]);
+  // One quiet automatic retry: the first load can land while the session is still refreshing.
+  const reload = (retry = 0) => { setError(null); void api?.load().then(() => { if (retry > 0 && !api.get()) setTimeout(() => reload(retry - 1), 1500); }, e => { setError(e.message); if (retry > 0) setTimeout(() => reload(retry - 1), 1500); }).finally(() => tick(n => n + 1)); };
+  useEffect(() => { reload(1); }, [api]);
   if (!api) return null;
   const delegation = api.get();
   const act = async (action: 'grant' | 'revoke', capability: NurseCapability) => {
@@ -39,7 +50,11 @@ export function NurseGrantsPanel({ boundary, language }: { boundary: ClinicBound
       <h2 className="font-bold mb-1">{ar ? 'صلاحيات الممرض (يحددها الطبيب فقط)' : 'Nurse permissions (set by the Doctor only)'}</h2>
       <p role="note" className="text-sm mb-3 font-semibold">{ar ? 'تسجيل الوصول يحتاج صلاحيتين معًا: تسجيل الوصول وتسجيل بيانات المريض. بدء الزيارة يحتاج صلاحيته، وشاشة الممرض تحتاج رؤية اليوم لتعرض المرضى والوصول. الخروج موصّل لكن شاشة الممرض تعرضه فقط مع رؤية اليوم. الإخطار غير موصّل: بيتحفظ فقط وتفعيله لا يمنح الممرض أي قدرة. الممرض لا يقدر إلا على ما فعّلته له.' : 'Recording arrival needs two permissions together: Record patient arrival and Record patient data. Starting a visit needs its own permission, and the Nurse screen needs Today\'s view to show patients and arrivals. Exit is connected, but the Nurse screen shows it only together with Today\'s view. Notification is not connected: stored only, so turning it on gives the Nurse no ability. A Nurse can do only what you turn on.'}</p>
       <p className="text-sm opacity-70 mb-3">{ar ? 'كل صلاحية معطّلة افتراضيًا. تفعيلها قرار صريح من الطبيب، ويمكن سحبها في أي وقت.' : 'Every permission is off by default. Turning one on is an explicit Doctor decision and can be withdrawn at any time.'}</p>
-      {!delegation ? <p className="text-sm">{ar ? 'تعذر تحميل الصلاحيات.' : 'Permissions are not loaded.'}</p>
+      {!delegation ? <div className="text-sm">
+          <p>{ar ? 'تعذر تحميل الصلاحيات.' : 'Permissions are not loaded.'}</p>
+          {api.failure?.() && <p className="opacity-70" data-testid="grants-failure-kind">{ar ? 'السبب: ' : 'Reason: '}{FAILURE[api.failure()!]?.[language] ?? api.failure()}</p>}
+          <button type="button" onClick={() => reload()} className="mt-2 px-3 py-1 rounded-lg border">{ar ? 'إعادة المحاولة' : 'Try again'}</button>
+        </div>
         : delegation.mode !== 'LIMITED' ? <p className="text-sm">{ar ? 'نمط التفويض غير قابل للتعديل هنا.' : 'This delegation mode cannot be edited here.'}</p>
         : <ul className="space-y-2">{NURSE_CAPABILITIES.map(c => {
           const on = delegation.capabilities.includes(c);

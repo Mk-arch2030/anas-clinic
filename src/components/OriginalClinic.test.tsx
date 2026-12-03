@@ -729,3 +729,20 @@ test('connected case and arrival panels render in the patient file tab only; rem
     m.dispose();
   }
 });
+
+test('grants box shows a retry button and the failure kind when permissions cannot load', async () => {
+  const { NurseGrantsPanel } = await import('./NurseGrantsPanel');
+  let loads = 0;
+  const boundary: any = { nurseGrants: { get: () => null, failure: () => 'unavailable', load: async () => { loads++; }, change: async () => {} } };
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => { root.render(<NurseGrantsPanel boundary={boundary} language="ar" />); });
+    assert.ok(document.body.textContent!.includes('تعذر تحميل الصلاحيات'));
+    assert.ok(document.querySelector('[data-testid="grants-failure-kind"]')!.textContent!.includes('الخادم غير متاح'));
+    const retry = [...document.querySelectorAll('button')].find(b => b.textContent!.includes('إعادة المحاولة'));
+    assert.ok(retry);
+    const before = loads;
+    await act(async () => retry!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })));
+    assert.equal(loads, before + 1);
+  } finally { await act(async () => root.unmount()); }
+});

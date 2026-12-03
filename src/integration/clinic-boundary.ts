@@ -32,7 +32,7 @@ export interface ClinicBoundary {
   completeCase(id: string, role: ActorRole): void;
   resetToSeed(): void;
   // Optional: only the protected (server-backed) boundary has Doctor-defined Nurse grants.
-  nurseGrants?: { get(): NurseDelegation | null; load(): Promise<void>; change(action: 'grant' | 'revoke', capability: NurseCapability): Promise<void> };
+  nurseGrants?: { get(): NurseDelegation | null; failure?(): string | null; load(): Promise<void>; change(action: 'grant' | 'revoke', capability: NurseCapability): Promise<void> };
 }
 export function toClinicPatient(patient: BasicPatient): ClinicPatient {
   return { patientId: patient.patientId, clinicPatientNumber: patient.clinicPatientNumber,
@@ -83,6 +83,7 @@ export function createProtectedClinicBoundary(model: ConnectedPatientSession): C
     },
     nurseGrants: {
       get: () => authorized() ? model.getNurseGrants() : null,
+      failure: () => authorized() ? model.getNurseGrantFailure() : null,
       load: async () => { if (!authorized()) unsupported(); await model.loadNurseGrants(); },
       change: async (action, capability) => { if (!authorized()) unsupported(); await model.changeGrant(action, capability); },
     },
