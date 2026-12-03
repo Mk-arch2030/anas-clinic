@@ -19,6 +19,8 @@ export class ConnectedPatientSession {
   private dayFailure: string | null = null;
   private grants: NurseDelegation | null = null;
   private grantFailure: string | null = null;
+  private grantsFor: string | null = null;
+  private grantsLoading = false;
   private readonly api: WebApi;
   constructor(api: WebApi, journal?: RegistrationJournal) {
     this.api = api;
@@ -32,7 +34,10 @@ export class ConnectedPatientSession {
     if (session.state === 'unauthenticated' || session.state === 'unavailable' ||
         (actor && this.actor && actor !== this.actor)) this.notice = null;
     if (actor || session.state === 'unauthenticated' || session.state === 'unavailable') this.actor = actor;
-    if (this.dayFor !== null && this.dayFor !== actor) { this.day = null; this.dayFor = null; this.dayFailure = null; this.grants = null; this.grantFailure = null; }
+    if (this.dayFor !== null && this.dayFor !== actor) { this.day = null; this.dayFor = null; this.dayFailure = null; }
+    // Grants belong to the actor that loaded them; a session refresh (actor briefly null) must not erase them silently.
+    if (this.grantsFor !== null && actor !== null && this.grantsFor !== actor) { this.grants = null; this.grantFailure = null; this.grantsFor = null; }
+    if (this.grantsFor !== null && (session.state === 'unauthenticated' || session.state === 'unavailable')) { this.grants = null; this.grantFailure = null; this.grantsFor = null; }
     this.value = Object.freeze({ session, notice: this.notice });
     this.listeners.forEach(listener => listener());
   }
@@ -45,12 +50,28 @@ export class ConnectedPatientSession {
   };
   getClinicDayFailure = () => this.dayFailure;
   // Nurse grants: Doctor-only, explicit, one capability at a time. The model never grants anything by itself.
-  getNurseGrants = () => this.grants;
+  // Lazy like the Clinic Day: a Doctor session that reads the grants while they are not loaded starts the load itself, once.
+  getNurseGrants = () => {
+    const v = this.coordinator.getSnapshot();
+    if (v.state === 'authenticated' && v.session?.role === 'Doctor' && this.grants === null && this.grantFailure === null && !this.grantsLoading && this.api.nurseDelegation) void this.fetchGrants(v.session.actorIdentityReference);
+    return this.grants;
+  };
   getNurseGrantFailure = () => this.grantFailure;
-  async loadNurseGrants() {
-    this.doctor(); if (!this.api.nurseDelegation) throw new Error('Not connected.');
-    try { this.grants = await this.api.nurseDelegation(); this.grantFailure = null; } catch (e) { this.grants = null; this.grantFailure = e instanceof ApiFailure ? e.kind : 'unavailable'; }
+  private async fetchGrants(actor: string) {
+    if (this.grantsLoading) return;
+    this.grantsLoading = true;
+    try {
+      const loaded = await this.api.nurseDelegation!();
+      if (this.coordinator.getSnapshot().session?.actorIdentityReference === actor) { this.grants = loaded; this.grantFailure = null; this.grantsFor = actor; }
+    } catch (e) {
+      this.grants = null; this.grantFailure = e instanceof ApiFailure ? e.kind : 'unavailable'; this.grantsFor = actor;
+    } finally { this.grantsLoading = false; }
     this.publish();
+  }
+  async loadNurseGrants() {
+    const session = this.doctor(); if (!this.api.nurseDelegation) throw new Error('Not connected.');
+    this.grantFailure = null;
+    await this.fetchGrants(session.actorIdentityReference);
   }
   async changeGrant(action: 'grant' | 'revoke', capability: NurseCapability) {
     const session = this.doctor(); const current = this.grants;
