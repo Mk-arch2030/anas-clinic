@@ -149,3 +149,91 @@ test('lockdown blocks logins and writes but keeps reads, and the per-source budg
   assert.equal((await t2({ url: '/', headers: H })).statusCode, 200);
   await open.close();
 });
+
+// Local loopback TLS mode (VIP_LOCAL_TLS_KEY / VIP_LOCAL_TLS_CERT). The PEM pair below is a
+// throwaway self-signed test fixture generated for these tests only; it protects nothing real.
+const TLS_KEY = `-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDbiDd8G2wNaUkw
+6lubrU1zY7nA4juAfaM3V/NBtpy5NKe8Pv6Q7LwYTnsEiSGcjTgfXfLZh2gmzPMt
+OveTbr2uAWKsEzYaOmA0DXXdYPcyrCgsfh4YDR4WdvUKCaJwrGoG48D07zMfUTW2
+hu9bZl5qMcPrH8vFwPHVbj+Rwy9rncydDWjyqnZIXfb6kHCwWumPKhL4DOKc+vZV
+JxYIWY5QrYDq2jxP4tYwiaDuWpxuV/r9ah4GcF79KGdm69orV/RccUleQzTmLsoN
+CudaDcMHdh/OCJNA8Odn0mLVULjKytfOdINIwKpam8Y8DsP9CSqlBWt6I396t/RT
+CdGhW4O1AgMBAAECggEAAlcztj5JmuQAPIYHJ4QDwyLxUFHpLf/I7XZh2NXEWoIp
+9qsaRjvL7ptpmt0Gb3ee/VCgXfrgXKeLQTRzfs4rtg78ORb0WPe93lg1ZUCbKh5l
+SEIo+nsrUrR+fNao9XgVIlEr1cC2JBOW1cUfCLOw9oNk0h0y7D8YJP0prtlsqEJP
+pSspBLqArNPZqMDzE78oIWWF6/hxAl2Z9HUTe0wCLTbKyI/leptYsQBk9FR7Azls
+bsNOM3M+bY58eFCBYDCAkzZhagU6vbR5aGlIOIYr1kt/FmOHzkJcENozPeWJsYln
++7dyEtQ9lloDiyzdUHQhpU9if1ZG//nBUQ2KIn3QQQKBgQDl042OT836XZSYbOj9
+GvKHelEIUa7DEtSDRnve3CmbaZbEyp70rYcWUQIHfuXEzJKYux7o+pxQ/gomcyQx
+n3faPWH5JUL/ikIyzL6Pa+30ldJaBqrdLidTGLtyElpGDccigOfe1NG5xDs+tWXa
+uznLmJ4gjJfpivfvJ8i2x6OvwQKBgQD0iIpRkEKlAzt/fQk+BZ0vaVTB7ZW6IFIc
+8G6amLpDPTJliH02DB6jz2DHylbzCNXnjHzdBit6bFPTTERWUR4yORaYKKUR79uy
+UBL1W0ABkJE48766RabuFUoDr4jHhnsLoRuC683QZ6DGGxKcwK9ehTPL/dbvJWvU
+4O8nHMhQ9QKBgDEAMv01rLAFxcnd5qsYVL9n5+EDMWSsHh1DKOPyQvi8wYWBwfRf
+Dx9F9E3O04RrLZJcyxFXZX6rO1TJVd0yp+YjEkGBnVBIlSapmrOPinOMggXpyAJS
+ddX0vvpqSU8IXv3PSCCtdW3LFeqf2HCTXJY5GvXLpBQKKiSWcefulsrBAoGBALoY
+S0OFSOKxkg8UxfrYZOYW//TR7XeHb1Yst8+ZWW8gXIEenUOLd6nsgVeqqf8tAzTD
+GqdOMbpqRGTyjrMt6pAIGCTWEcGTy5tpCvSEbDKEpbA09zplFYPs2bXyWWKW+n9A
+LWK2N5xZsOXy5ng6v3tsXZ3p4S+ASA7q27XlVqEdAoGBAOV6p5Au0EbRAPvhgrrk
+OmnMY50yWcia8cr6MuC360ynIub8UEVq3V1F3C7ASXZXNadTqxCRmN9YxavSHqZp
+XBvpKnwTmOX7m3oBRgLIDoDpMjaSl8zXPipIDSRqMjh6xpI+dCcQn0sjwGuiZwLu
+RNNoeiFagZ6CUZGddYaLW6Gi
+-----END PRIVATE KEY-----`;
+const TLS_CERT = `-----BEGIN CERTIFICATE-----
+MIIDJTCCAg2gAwIBAgIUELVoDCLn527SYzdUyxeSfZinm34wDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIwMzEzNTgzMloXDTM2MTEz
+MDEzNTgzMlowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEF
+AAOCAQ8AMIIBCgKCAQEA24g3fBtsDWlJMOpbm61Nc2O5wOI7gH2jN1fzQbacuTSn
+vD7+kOy8GE57BIkhnI04H13y2YdoJszzLTr3k269rgFirBM2GjpgNA113WD3Mqwo
+LH4eGA0eFnb1CgmicKxqBuPA9O8zH1E1tobvW2ZeajHD6x/LxcDx1W4/kcMva53M
+nQ1o8qp2SF32+pBwsFrpjyoS+AzinPr2VScWCFmOUK2A6to8T+LWMImg7lqcblf6
+/WoeBnBe/ShnZuvaK1f0XHFJXkM05i7KDQrnWg3DB3YfzgiTQPDnZ9Ji1VC4ysrX
+znSDSMCqWpvGPA7D/QkqpQVreiN/erf0UwnRoVuDtQIDAQABo28wbTAdBgNVHQ4E
+FgQUx2SEOlMT2+LWPQcoV8gYKA7OcewwHwYDVR0jBBgwFoAUx2SEOlMT2+LWPQco
+V8gYKA7OcewwDwYDVR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhvc3SH
+BH8AAAEwDQYJKoZIhvcNAQELBQADggEBAAx9GO0JPFyXNzyJXVrLsANYZbzt4OSZ
+9zXAhFO226NGGrM+h5N79r6qDrYAKMoQeb3JRedJlPBWEPyri0bj1ghpo48QTg1Q
+mXvWp9fVVJB6b/93Vp+g1a1mxmAhJDQDo8UBwdZRXksxEboJGD1kJtf4Iqc/zJ+a
+OQ6IurOp1HhmEk46iaQ+h/LVkKj8tySlpWH8OsrW+oWWwcgWZZBzFv6yyHQeddF1
+rbIry4bfnRiG+MfzmpmCJkeOOeFrpwgz83qexdv1+B+FN+wKk3ZBZw2biniVcpCi
+QPcPKQH09oHd+kqCkSvvTv0CLFyvWgXWTNih8ZrbECqSZXDOGC2uVB8=
+-----END CERTIFICATE-----`;
+test('local TLS config: both files together, loopback origin only, production unaffected', () => {
+  const base = { DATABASE_URL: 'postgres://u:secret@h/db', VIP_EXPECTED_DATABASE: DB, VIP_TRUSTED_ORIGIN: 'https://localhost:8443' };
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-tls-'));
+  const k = path.join(d, 'k.pem'), c = path.join(d, 'c.pem');
+  fs.writeFileSync(k, TLS_KEY); fs.writeFileSync(c, TLS_CERT);
+  assert.throws(() => R.loadStudioConfig({ ...base, VIP_LOCAL_TLS_KEY: k }), /together/);
+  assert.throws(() => R.loadStudioConfig({ ...base, VIP_LOCAL_TLS_CERT: c }), /together/);
+  assert.throws(() => R.loadStudioConfig({ ...base, VIP_LOCAL_TLS_KEY: k, VIP_LOCAL_TLS_CERT: c, VIP_TRUSTED_ORIGIN: ORIGIN }), /loopback/);
+  const conf = R.loadStudioConfig({ ...base, VIP_LOCAL_TLS_KEY: k, VIP_LOCAL_TLS_CERT: c });
+  assert.equal(conf.localTls.key.toString(), TLS_KEY);
+  assert.equal(conf.localTls.cert.toString(), TLS_CERT);
+  assert.equal(R.loadStudioConfig({ DATABASE_URL: 'postgres://u:secret@h/db', VIP_EXPECTED_DATABASE: DB, VIP_TRUSTED_ORIGIN: ORIGIN }).localTls, null);
+  fs.rmSync(d, { recursive: true });
+});
+test('local TLS mode serves without the proxy header and keeps the other guards', async () => {
+  const pool = fakeDb({ ledger: B.readPlan().map(p => ({ name: p.name, sha256: p.sha })) });
+  const local = { ...config, trustedOrigin: 'https://localhost:8443', host: 'localhost:8443', port: 8443, localTls: { key: TLS_KEY, cert: TLS_CERT } };
+  const app = await R.buildStudioRuntime({ pool, auth, config: local, assets });
+  const t = x => app.inject(x);
+  const ok = await t({ url: '/', headers: { host: 'localhost:8443' } });
+  assert.equal(ok.statusCode, 200);
+  assert.ok(ok.body.includes('<meta name="vip-connected-origin" content="https://localhost:8443">'));
+  assert.equal((await t({ url: '/', headers: { host: 'evil.example' } })).statusCode, 400);
+  assert.equal((await t({ url: '/nope', headers: { host: 'localhost:8443' } })).statusCode, 404);
+  await app.close();
+  const prod = await R.buildStudioRuntime({ pool, auth, config, assets });
+  assert.equal((await prod.inject({ url: '/', headers: { host: config.host } })).statusCode, 403);
+  await prod.close();
+});
+test('local TLS listener binds 127.0.0.1 only', async () => {
+  const pool = fakeDb({ ledger: B.readPlan().map(p => ({ name: p.name, sha256: p.sha })) });
+  const local = { ...config, trustedOrigin: 'https://localhost:18443', host: 'localhost:18443', port: 18443, localTls: { key: TLS_KEY, cert: TLS_CERT } };
+  const app = await R.buildStudioRuntime({ pool, auth, config: local, assets });
+  await R.listenStudioRuntime(app, local, 'VIP_STUDIO_LISTEN');
+  assert.equal(app.server.address().address, '127.0.0.1');
+  assert.equal(app.server.address().port, 18443);
+  await app.close();
+});

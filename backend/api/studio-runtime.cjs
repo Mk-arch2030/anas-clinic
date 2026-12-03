@@ -23,7 +23,13 @@ function loadStudioConfig(env = process.env) {
   assert.ok(u.protocol === 'https:' && u.origin === trustedOrigin && !u.username && !u.password, 'Trusted origin must be a bare https origin');
   const port = Number(env.PORT ?? 8080);
   assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
-  return { expectedDatabase, trustedOrigin, host: u.host, port, assetsDirectory: env.VIP_ASSETS_DIR ?? path.resolve(__dirname, '../../dist'), lockdown: env.VIP_LOCKDOWN === '1' };
+  // Local loopback TLS: the app terminates TLS itself on 127.0.0.1 when BOTH
+  // VIP_LOCAL_TLS_KEY and VIP_LOCAL_TLS_CERT are set. Never set on Cloud Run.
+  const tlsKey = env.VIP_LOCAL_TLS_KEY, tlsCert = env.VIP_LOCAL_TLS_CERT;
+  assert.ok((tlsKey ? 1 : 0) === (tlsCert ? 1 : 0), 'Local TLS key and cert must be set together');
+  const localTls = tlsKey ? { key: fs.readFileSync(tlsKey), cert: fs.readFileSync(tlsCert) } : null;
+  if (localTls) assert.ok(u.hostname === 'localhost' || u.hostname === '127.0.0.1', 'Local TLS is loopback only');
+  return { expectedDatabase, trustedOrigin, host: u.host, port, localTls, assetsDirectory: env.VIP_ASSETS_DIR ?? path.resolve(__dirname, '../../dist'), lockdown: env.VIP_LOCKDOWN === '1' };
 }
 
 function loadAssets(dir) {
@@ -80,11 +86,12 @@ async function buildStudioRuntime({ pool, auth, config, assets } = {}) {
   const routes = stampOrigin(assets ?? loadAssets(config.assetsDirectory), config.trustedOrigin);
   const rateLimit = createRateLimiter(config.rateLimit);
   await verifyStudioDatabase(pool, { expectedDatabase: config.expectedDatabase });
-  const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 4096, requestTimeout: 15000, connectionTimeout: 15000, keepAliveTimeout: 5000 });
+  const app = Fastify({ ...(config.localTls ? { https: config.localTls } : {}), logger: false, trustProxy: false, bodyLimit: 4096, requestTimeout: 15000, connectionTimeout: 15000, keepAliveTimeout: 5000 });
   try {
     app.addHook('onRequest', async (request, reply) => {
       // Cloud Run terminates TLS and forwards plain HTTP with x-forwarded-proto.
-      if (request.headers['x-forwarded-proto'] !== 'https') return reply.code(403).send({ error: 'Protected transport required' });
+      // With local TLS the connection itself is already https; otherwise require the proxy header.
+      if (!config.localTls && request.headers['x-forwarded-proto'] !== 'https') return reply.code(403).send({ error: 'Protected transport required' });
       if (request.headers.host !== config.host) return reply.code(400).send({ error: 'Invalid request' });
       if (config.lockdown === true && request.method !== 'GET' && request.method !== 'HEAD') return reply.code(503).send({ error: 'Service locked down' });
       const retryAfter = rateLimit(clientSource(request));
@@ -108,7 +115,7 @@ async function listenStudioRuntime(app, config, token) {
   assert.equal(token, 'VIP_STUDIO_LISTEN');
   assert.ok(approved.has(app), 'Listener requires a successfully guarded app');
   approved.delete(app);
-  return app.listen({ host: '0.0.0.0', port: config.port });
+  return app.listen({ host: config.localTls ? '127.0.0.1' : '0.0.0.0', port: config.port });
 }
 
 const { clientSource } = require('./client-source.cjs');
