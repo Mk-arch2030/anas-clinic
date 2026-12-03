@@ -58,7 +58,12 @@ export class ConnectedPatientSession {
     return this.grants;
   };
   getNurseGrantFailure = () => this.grantFailure;
-  getNurseGrantNote = () => this.grantsNote;
+  getNurseGrantNote = () => {
+    if (this.grantsLoading) return 'loading';
+    const v = this.coordinator.getSnapshot();
+    if (!(v.state === 'authenticated' && v.session?.role === 'Doctor')) return 'waiting-session:' + v.state;
+    return this.grantsNote ?? 'not-started';
+  };
   private async fetchGrants(actor: string) {
     if (this.grantsLoading) return;
     this.grantsLoading = true;
