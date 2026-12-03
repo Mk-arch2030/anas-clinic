@@ -27,7 +27,7 @@ function NurseCard({ boundary, language }: { boundary: ClinicBoundary; language:
       </div>
       : loading ? <p className="text-sm" role="status">{ar ? 'جارٍ تحميل حساب الممرض…' : 'Loading the Nurse account…'}</p>
       : <div className="text-sm"><p>{failed ? (ar ? 'تعذر تحميل حساب الممرض.' : 'Could not load the Nurse account.') : (ar ? 'غير متصل.' : 'Not connected.')}</p>
-        {failed && <button type="button" onClick={() => load()} className="mt-2 px-3 py-1 rounded-lg border">{ar ? 'إعادة المحاولة' : 'Try again'}</button>}</div>}
+        {failed && <button type="button" onClick={() => load()} className="mt-2 px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إعادة المحاولة' : 'Try again'}</button>}</div>}
     </div>
   );
 }
@@ -56,13 +56,13 @@ export function StaffManagement({ boundary, language }: { boundary: ClinicBounda
       <section className="m-4 rounded-xl border p-4" aria-label={tr('طاقم التمريض', 'Nursing staff')}>
         <div className="flex items-center justify-between gap-3 mb-2">
           <h3 className="font-bold">{tr('طاقم التمريض', 'Nursing staff')}</h3>
-          <button type="button" disabled className="px-3 py-1 rounded-lg border text-sm opacity-60">{tr('إضافة ممرض', 'Add nurse')} · {soon}</button>
+          <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary text-sm opacity-40 cursor-not-allowed">{tr('إضافة ممرض', 'Add nurse')} · {soon}</button>
         </div>
         <NurseCard boundary={boundary} language={language} />
         <p className="text-sm opacity-70 mb-3">{tr('إنشاء حساب الممرض، تشغيله وإيقافه، وإعادة كلمة السر ستظهر هنا. الطبيب يرى كلمة السر مرة واحدة عند الإنشاء.', 'Creating the Nurse account, enabling or disabling it and resetting the password will appear here. The Doctor sees the password once, when it is created.')}</p>
         <div className="flex flex-wrap gap-2 text-sm">
-          <button type="button" disabled className="px-3 py-1 rounded-lg border opacity-60">{tr('تشغيل / إيقاف', 'Enable / disable')} · {soon}</button>
-          <button type="button" disabled className="px-3 py-1 rounded-lg border opacity-60">{tr('إعادة كلمة السر', 'Reset password')} · {soon}</button>
+          <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary opacity-40 cursor-not-allowed">{tr('تشغيل / إيقاف', 'Enable / disable')} · {soon}</button>
+          <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary opacity-40 cursor-not-allowed">{tr('إعادة كلمة السر', 'Reset password')} · {soon}</button>
         </div>
       </section>
       <NurseGrantsPanel boundary={boundary} language={language} />

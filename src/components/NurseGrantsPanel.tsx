@@ -55,7 +55,7 @@ export function NurseGrantsPanel({ boundary, language }: { boundary: ClinicBound
           <p data-testid="grants-status">{(() => { const n = api.note?.() ?? ''; const waiting = !api.failure?.() && (n === 'loading' || n.startsWith('waiting-session')); return waiting ? (ar ? 'جارٍ تحميل الصلاحيات…' : 'Loading permissions…') : (ar ? 'تعذر تحميل الصلاحيات.' : 'Permissions are not loaded.'); })()}</p>
           {api.failure?.() && <p className="opacity-70" data-testid="grants-failure-kind">{ar ? 'السبب: ' : 'Reason: '}{FAILURE[api.failure()!]?.[language] ?? api.failure()}</p>}
           {!api.failure?.() && api.note?.() && <p className="opacity-50 text-xs" data-testid="grants-note">{ar ? 'حالة: ' : 'State: '}{api.note()}</p>}
-          <button type="button" onClick={() => reload()} className="mt-2 px-3 py-1 rounded-lg border">{ar ? 'إعادة المحاولة' : 'Try again'}</button>
+          <button type="button" onClick={() => reload()} className="mt-2 px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إعادة المحاولة' : 'Try again'}</button>
         </div>
         : delegation.mode !== 'LIMITED' ? <p className="text-sm">{ar ? 'نمط التفويض غير قابل للتعديل هنا.' : 'This delegation mode cannot be edited here.'}</p>
         : <ul className="space-y-2">{NURSE_CAPABILITIES.map(c => {
@@ -63,7 +63,7 @@ export function NurseGrantsPanel({ boundary, language }: { boundary: ClinicBound
           return <li key={c} className="flex items-center justify-between gap-3">
             <span>{LABELS[c][language]} <small className="opacity-60">{USE[c] ? `(${USE[c]![language]})` : (ar ? '(غير موصّل بعد)' : '(not connected yet)')}</small></span>
             <button type="button" disabled={busy} aria-pressed={on} onClick={() => act(on ? 'revoke' : 'grant', c)}
-              className="px-3 py-1 rounded-lg border text-sm">{on ? (ar ? 'سحب' : 'Revoke') : (ar ? 'منح' : 'Grant')}</button>
+              className={`px-3 py-1 rounded-lg text-sm disabled:opacity-50 ${on ? 'theme-action-secondary' : 'theme-action-primary'}`}>{on ? (ar ? 'سحب' : 'Revoke') : (ar ? 'منح' : 'Grant')}</button>
           </li>; })}</ul>}
       {error && <p role="alert" className="text-sm mt-2">{error}</p>}
     </section>
