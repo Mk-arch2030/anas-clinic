@@ -62,6 +62,8 @@ export class ConnectedPatientSession {
     if (this.grantsLoading) return 'loading';
     const v = this.coordinator.getSnapshot();
     if (!(v.state === 'authenticated' && v.session?.role === 'Doctor')) return 'waiting-session:' + v.state;
+    // A note from an earlier lost session must not describe a fresh authenticated one.
+    if (this.grantsNote && this.grantsNote.startsWith('session-')) return 'new-session-not-loaded-yet';
     return this.grantsNote ?? 'not-started';
   };
   private async fetchGrants(actor: string) {
