@@ -1,5 +1,5 @@
 import { SessionCoordinator, type SessionView } from './session-coordinator';
-import { ApiFailure, type FailureKind, type ServerClinicDay, type NurseDelegation, type NurseCapability, type WebApi } from './web-api-client';
+import { ApiFailure, type FailureKind, type ServerClinicDay, type NurseDelegation, type NurseCapability, type StaffNurse, type WebApi } from './web-api-client';
 import type { Registration } from './basic-patient';
 import type { RegistrationJournal } from './registration-uncertainty';
 
@@ -21,6 +21,7 @@ export class ConnectedPatientSession {
   private grantFailure: string | null = null;
   private grantsFor: string | null = null;
   private grantsLoading = false;
+  private grantsNote: string | null = null;
   private readonly api: WebApi;
   constructor(api: WebApi, journal?: RegistrationJournal) {
     this.api = api;
@@ -36,8 +37,8 @@ export class ConnectedPatientSession {
     if (actor || session.state === 'unauthenticated' || session.state === 'unavailable') this.actor = actor;
     if (this.dayFor !== null && this.dayFor !== actor) { this.day = null; this.dayFor = null; this.dayFailure = null; }
     // Grants belong to the actor that loaded them; a session refresh (actor briefly null) must not erase them silently.
-    if (this.grantsFor !== null && actor !== null && this.grantsFor !== actor) { this.grants = null; this.grantFailure = null; this.grantsFor = null; }
-    if (this.grantsFor !== null && (session.state === 'unauthenticated' || session.state === 'unavailable')) { this.grants = null; this.grantFailure = null; this.grantsFor = null; }
+    if (this.grantsFor !== null && actor !== null && this.grantsFor !== actor) { this.grantsNote = 'actor-changed'; this.grants = null; this.grantFailure = null; this.grantsFor = null; }
+    if (this.grantsFor !== null && (session.state === 'unauthenticated' || session.state === 'unavailable')) { this.grantsNote = 'session-' + session.state; this.grants = null; this.grantFailure = null; this.grantsFor = null; }
     this.value = Object.freeze({ session, notice: this.notice });
     this.listeners.forEach(listener => listener());
   }
@@ -57,16 +58,23 @@ export class ConnectedPatientSession {
     return this.grants;
   };
   getNurseGrantFailure = () => this.grantFailure;
+  getNurseGrantNote = () => this.grantsNote;
   private async fetchGrants(actor: string) {
     if (this.grantsLoading) return;
     this.grantsLoading = true;
     try {
       const loaded = await this.api.nurseDelegation!();
-      if (this.coordinator.getSnapshot().session?.actorIdentityReference === actor) { this.grants = loaded; this.grantFailure = null; this.grantsFor = actor; }
+      if (this.coordinator.getSnapshot().session?.actorIdentityReference === actor) { this.grants = loaded; this.grantFailure = null; this.grantsFor = actor; this.grantsNote = 'loaded'; }
+      else this.grantsNote = 'reply-dropped-during-session-check';
     } catch (e) {
-      this.grants = null; this.grantFailure = e instanceof ApiFailure ? e.kind : 'unavailable'; this.grantsFor = actor;
+      this.grants = null; this.grantFailure = e instanceof ApiFailure ? e.kind : 'unavailable'; this.grantsFor = actor; this.grantsNote = 'request-failed';
     } finally { this.grantsLoading = false; }
     this.publish();
+  }
+  // Stage A1: read-only view of the Nurse account. Nothing is cached, the Doctor session is required, failures keep only their kind.
+  async loadStaffNurse(): Promise<StaffNurse> {
+    this.doctor(); if (!this.api.staffNurse) throw new Error('Not connected.');
+    return this.api.staffNurse();
   }
   async loadNurseGrants() {
     const session = this.doctor(); if (!this.api.nurseDelegation) throw new Error('Not connected.');

@@ -21,6 +21,12 @@ function registerDelegationRoutes(scope, { auth, cookieToken }) {
   const token = r => cookieToken(r.headers.cookie), csrf = r => r.headers['x-csrf-token'];
   scope.get('/delegations/nurse', async request => auth.withAuthorized(token(request), 'DELEGATION_READ', undefined,
     async ({ actor, client }) => view(await ownDelegation(client, actor.actorIdentityReference, false))));
+  // Stage A1, read only: the one Nurse this Doctor delegates to (login label and state). No password data is ever selected.
+  scope.get('/staff/nurse', async request => auth.withAuthorized(token(request), 'STAFF_READ', undefined, async ({ actor, client }) => {
+    const rows = (await client.query(`SELECT c.login_label, a.lifecycle_state, c.enabled FROM vip_auth.delegations d JOIN public.actors a ON a.actor_id = d.nurse_id JOIN vip_auth.credentials c ON c.actor_id = d.nurse_id WHERE d.doctor_id = $1`, [actor.actorIdentityReference])).rows;
+    if (rows.length !== 1) throw new AuthError(409);
+    return { loginLabel: String(rows[0].login_label), lifecycle: rows[0].lifecycle_state, signInEnabled: rows[0].enabled === true };
+  }));
   for (const [path, operation, grant] of [['grant', 'DELEGATION_GRANT', true], ['revoke', 'DELEGATION_REVOKE', false]]) {
     scope.post('/delegations/nurse/' + path, { bodyLimit: 512 }, async request => {
       shape(request.body, ['capability', 'expectedVersion']);

@@ -1,6 +1,6 @@
 import type { ClinicDayRecord, PatientRecord, CaseRecord, VisitRecord, ActorRole, OperatingMode, PastHistory } from '../domain/types';
 import type { Registration, BasicPatient } from './basic-patient';
-import type { NurseDelegation, NurseCapability } from './web-api-client';
+import type { NurseDelegation, NurseCapability, StaffNurse } from './web-api-client';
 import type { ConnectedPatientSession } from './connected-patient-session';
 export type ClinicPatient = Omit<PatientRecord, 'dateOfBirth' | 'pastHistory' | 'registeredAt'> & {
   dateOfBirth: string | null; pastHistory: PastHistory | null; registeredAt: string | null;
@@ -32,7 +32,8 @@ export interface ClinicBoundary {
   completeCase(id: string, role: ActorRole): void;
   resetToSeed(): void;
   // Optional: only the protected (server-backed) boundary has Doctor-defined Nurse grants.
-  nurseGrants?: { get(): NurseDelegation | null; failure?(): string | null; load(): Promise<void>; change(action: 'grant' | 'revoke', capability: NurseCapability): Promise<void> };
+  staff?: { loadNurse(): Promise<StaffNurse> };
+  nurseGrants?: { get(): NurseDelegation | null; failure?(): string | null; note?(): string | null; load(): Promise<void>; change(action: 'grant' | 'revoke', capability: NurseCapability): Promise<void> };
 }
 export function toClinicPatient(patient: BasicPatient): ClinicPatient {
   return { patientId: patient.patientId, clinicPatientNumber: patient.clinicPatientNumber,
@@ -81,9 +82,11 @@ export function createProtectedClinicBoundary(model: ConnectedPatientSession): C
       const result = await model.register(input);
       return authorized() && result?.pastHistory ? toClinicPatient(result) : null;
     },
+    staff: { loadNurse: async () => { if (!authorized()) unsupported(); return model.loadStaffNurse(); } },
     nurseGrants: {
       get: () => authorized() ? model.getNurseGrants() : null,
       failure: () => authorized() ? model.getNurseGrantFailure() : null,
+      note: () => authorized() ? model.getNurseGrantNote() : null,
       load: async () => { if (!authorized()) unsupported(); await model.loadNurseGrants(); },
       change: async (action, capability) => { if (!authorized()) unsupported(); await model.changeGrant(action, capability); },
     },

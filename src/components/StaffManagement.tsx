@@ -1,9 +1,37 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import type { StaffNurse } from '../integration/web-api-client';
 import type { ClinicBoundary } from '../integration/clinic-boundary';
 import { NurseGrantsPanel } from './NurseGrantsPanel';
 
 // Doctor-only clinic and staff management. Stage C: layout only. The nurse account actions
 // (create, enable/disable, reset password) are shown as "coming" and call nothing.
+function NurseCard({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {
+  const ar = language === 'ar';
+  const [nurse, setNurse] = useState<StaffNurse | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const load = () => {
+    if (!boundary.staff) { setLoading(false); return; }
+    setLoading(true); setFailed(false);
+    boundary.staff.loadNurse().then(n => { setNurse(n); setLoading(false); },
+      () => { setFailed(true); setLoading(false); });
+  };
+  useEffect(() => { load(); }, [boundary]);
+  const active = nurse?.lifecycle === 'ACTIVE' && nurse.signInEnabled;
+  return (
+    <div className="rounded-lg border p-3 mb-3" data-testid="nurse-card">
+      {nurse ? <div className="flex items-center justify-between gap-3">
+        <div><div className="font-bold" dir="ltr">{nurse.loginLabel}</div>
+          <div className="text-xs opacity-70">{ar ? 'ممرض العيادة' : 'Clinic nurse'}</div></div>
+        <span data-testid="nurse-status" className="text-xs px-2 py-1 rounded-full border">{active ? (ar ? 'نشط' : 'Active') : (ar ? 'معطّل' : 'Disabled')}</span>
+      </div>
+      : loading ? <p className="text-sm" role="status">{ar ? 'جارٍ تحميل حساب الممرض…' : 'Loading the Nurse account…'}</p>
+      : <div className="text-sm"><p>{failed ? (ar ? 'تعذر تحميل حساب الممرض.' : 'Could not load the Nurse account.') : (ar ? 'غير متصل.' : 'Not connected.')}</p>
+        {failed && <button type="button" onClick={() => load()} className="mt-2 px-3 py-1 rounded-lg border">{ar ? 'إعادة المحاولة' : 'Try again'}</button>}</div>}
+    </div>
+  );
+}
+
 export function StaffManagement({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {
   const ar = language === 'ar';
   const tr = (a: string, e: string) => ar ? a : e;
@@ -30,6 +58,7 @@ export function StaffManagement({ boundary, language }: { boundary: ClinicBounda
           <h3 className="font-bold">{tr('طاقم التمريض', 'Nursing staff')}</h3>
           <button type="button" disabled className="px-3 py-1 rounded-lg border text-sm opacity-60">{tr('إضافة ممرض', 'Add nurse')} · {soon}</button>
         </div>
+        <NurseCard boundary={boundary} language={language} />
         <p className="text-sm opacity-70 mb-3">{tr('إنشاء حساب الممرض، تشغيله وإيقافه، وإعادة كلمة السر ستظهر هنا. الطبيب يرى كلمة السر مرة واحدة عند الإنشاء.', 'Creating the Nurse account, enabling or disabling it and resetting the password will appear here. The Doctor sees the password once, when it is created.')}</p>
         <div className="flex flex-wrap gap-2 text-sm">
           <button type="button" disabled className="px-3 py-1 rounded-lg border opacity-60">{tr('تشغيل / إيقاف', 'Enable / disable')} · {soon}</button>

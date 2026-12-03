@@ -746,3 +746,22 @@ test('grants box shows a retry button and the failure kind when permissions cann
     assert.equal(loads, before + 1);
   } finally { await act(async () => root.unmount()); }
 });
+
+test('A1: staff tab shows the Nurse card with label and status, and a retry button when loading fails', async () => {
+  const { StaffManagement } = await import('./StaffManagement');
+  let calls = 0;
+  const ok: any = { staff: { loadNurse: async () => ({ loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }) }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
+  const bad: any = { staff: { loadNurse: async () => { calls++; throw new Error('x'); } }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => { root.render(<StaffManagement boundary={ok} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(document.querySelector('[data-testid="nurse-card"]')!.textContent!.includes('MR_ROBY'));
+    assert.equal(document.querySelector('[data-testid="nurse-status"]')!.textContent, 'نشط');
+    await act(async () => { root.render(<StaffManagement key="bad" boundary={bad} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(document.querySelector('[data-testid="nurse-card"]')!.textContent!.includes('تعذر تحميل حساب الممرض'));
+    const retry = [...document.querySelectorAll('[data-testid="nurse-card"] button')].find(b => b.textContent!.includes('إعادة المحاولة'));
+    assert.ok(retry, 'retry button');
+    await act(async () => { retry!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(calls, 2, 'retry asks again');
+  } finally { await act(async () => root.unmount()); }
+});

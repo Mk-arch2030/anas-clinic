@@ -36,9 +36,10 @@ const FAILURE: Record<string, { ar: string; en: string }> = {
 export function NurseGrantsPanel({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {
   const api = boundary.nurseGrants; const ar = language === 'ar';
   const [, tick] = useState(0); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
-  // One quiet automatic retry: the first load can land while the session is still refreshing.
-  const reload = (retry = 0) => { setError(null); void api?.load().then(() => { if (retry > 0 && !api.get()) setTimeout(() => reload(retry - 1), 1500); }, e => { setError(e.message); if (retry > 0) setTimeout(() => reload(retry - 1), 1500); }).finally(() => tick(n => n + 1)); };
-  useEffect(() => { reload(1); }, [api]);
+  // Quiet automatic retries (1s, 2.5s, 5s) when the box is still empty: the first load can land while the session is being re-checked.
+  const DELAYS = [1000, 2500, 5000];
+  const reload = (step = -1) => { setError(null); void api?.load().then(() => { if (step + 1 < DELAYS.length && !api.get()) setTimeout(() => reload(step + 1), DELAYS[step + 1]); }, e => { setError(e.message); if (step + 1 < DELAYS.length) setTimeout(() => reload(step + 1), DELAYS[step + 1]); }).finally(() => tick(n => n + 1)); };
+  useEffect(() => { reload(); }, [api]);
   if (!api) return null;
   const delegation = api.get();
   const act = async (action: 'grant' | 'revoke', capability: NurseCapability) => {
@@ -53,6 +54,7 @@ export function NurseGrantsPanel({ boundary, language }: { boundary: ClinicBound
       {!delegation ? <div className="text-sm">
           <p>{ar ? 'تعذر تحميل الصلاحيات.' : 'Permissions are not loaded.'}</p>
           {api.failure?.() && <p className="opacity-70" data-testid="grants-failure-kind">{ar ? 'السبب: ' : 'Reason: '}{FAILURE[api.failure()!]?.[language] ?? api.failure()}</p>}
+          {!api.failure?.() && api.note?.() && <p className="opacity-50 text-xs" data-testid="grants-note">{ar ? 'حالة: ' : 'State: '}{api.note()}</p>}
           <button type="button" onClick={() => reload()} className="mt-2 px-3 py-1 rounded-lg border">{ar ? 'إعادة المحاولة' : 'Try again'}</button>
         </div>
         : delegation.mode !== 'LIMITED' ? <p className="text-sm">{ar ? 'نمط التفويض غير قابل للتعديل هنا.' : 'This delegation mode cannot be edited here.'}</p>

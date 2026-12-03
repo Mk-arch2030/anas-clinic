@@ -101,7 +101,7 @@ function createAuthService({ store, dummyVerifier, verify = verifyPassword, cloc
         const operations = Array.isArray(operation) ? operation : [operation];
         if (operations.length === 0) throw new AuthError(403);
         // The array form is for read-only GET routes only (no CSRF token on a GET); every write route passes a single operation and keeps the CSRF check.
-        if (!Array.isArray(operation) && !operations.every(o => o === 'PATIENT_RETRIEVE' || ['CLINIC_DAY_READ', 'PATIENT_PERSONAL_EDIT_HISTORY_READ', 'DELEGATION_READ', 'ARRIVAL_PENDING_READ', 'CASE_LIST_READ', 'OPERATIONAL_VIEW', 'CONSULTATION_READ', 'PRESCRIPTION_READ'].includes(o))) checkCsrf(csrf, session.csrf);
+        if (!Array.isArray(operation) && !operations.every(o => o === 'PATIENT_RETRIEVE' || ['CLINIC_DAY_READ', 'PATIENT_PERSONAL_EDIT_HISTORY_READ', 'DELEGATION_READ', 'STAFF_READ', 'ARRIVAL_PENDING_READ', 'CASE_LIST_READ', 'OPERATIONAL_VIEW', 'CONSULTATION_READ', 'PRESCRIPTION_READ'].includes(o))) checkCsrf(csrf, session.csrf);
         const authorization = await tx.authorization(actor.actorIdentityReference);
         for (const o of operations) authorize(actor, o, authorization);
         // Work uses tx.client; auth and business writes commit or roll back together.

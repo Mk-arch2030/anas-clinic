@@ -32,3 +32,27 @@ test('a Nurse session can read, grant and revoke nothing and no query runs', asy
     assert.equal(await code(h.call(k, b)), 403);
   assert.equal(h.st.queries.length, 0);
 });
+
+// Stage A1: GET /staff/nurse is read only, Doctor only, selects no password data.
+function staffHarness(role, rows) {
+  const routes = {}; const scope = { get: (u, ...a) => routes['GET ' + u] = a.at(-1), post: (u, ...a) => routes['POST ' + u] = a.at(-1) };
+  const queries = [];
+  const client = { query: async sql => { queries.push(sql); return { rows }; } };
+  const actor = { role, lifecycle: 'ACTIVE', actorIdentityReference: 'd' };
+  const auth = { withAuthorized: async (_t, op, _c, work) => { authorize(actor, op, { mode: 'DOCTOR_NURSE', delegation: { nurse_id: 'd', doctor_id: 'x', mode: 'LIMITED', capabilities: [] }, grantor: { actor_role: 'DOCTOR', actor_id: 'x', lifecycle_state: 'ACTIVE' } }); return work({ actor, client }); } };
+  registerDelegationRoutes(scope, { auth, cookieToken: () => 't' });
+  return { queries, call: () => routes['GET /staff/nurse']({ headers: {} }) };
+}
+test('A1: Doctor reads the Nurse label and state; the query never selects a verifier or password column', async () => {
+  const h = staffHarness('Doctor', [{ login_label: 'MR_ROBY', lifecycle_state: 'ACTIVE', enabled: true }]);
+  assert.deepEqual(await h.call(), { loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true });
+  assert.equal(h.queries.length, 1);
+  assert.ok(/^\s*SELECT/i.test(h.queries[0]) && !/verifier|password|UPDATE|INSERT|DELETE/i.test(h.queries[0]));
+});
+test('A1: zero or several Nurse rows give 409, a Nurse session gets 403 and no query runs', async () => {
+  assert.equal(await code(staffHarness('Doctor', []).call()), 409);
+  assert.equal(await code(staffHarness('Doctor', [{}, {}]).call()), 409);
+  const n = staffHarness('Nurse', [{ login_label: 'X', lifecycle_state: 'ACTIVE', enabled: true }]);
+  assert.equal(await code(n.call()), 403);
+  assert.equal(n.queries.length, 0);
+});
