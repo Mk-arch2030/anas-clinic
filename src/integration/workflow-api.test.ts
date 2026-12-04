@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePendingCorrections, parsePastVisits, parseArrival, parseEncounterStarted, parseOpCases, parseOpPatients, parseOpPending, parseOpenCases, parsePending, parseStarted } from './workflow-api';
+import { parsePendingCorrections, parsePastVisits, parseArrival, parseEncounterStarted, parseOpCases, parseOpPatients, parseOpPending, parseOpCounter, parseOpenCases, parsePending, parseStarted } from './workflow-api';
 const U = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 test('Doctor parsers accept exactly the contract and reject extra keys, bad grades and bad ids', () => {
   const a = { arrivalId: U(1), patientId: U(2), clinicDayId: 'D', arrivalCondition: 'Normal', patientWords: 'w', recordedAt: 't' };
@@ -66,4 +66,14 @@ test('parsePendingCorrections accepts exactly the contract', () => {
   for (const bad of [{ ...r, version: 1 }, { ...r, extra: 1 }, { ...r, exceptionStarted: 'no' }, { ...r, patientId: 'x' }]) assert.throws(() => parsePendingCorrections({ pendingCorrections: [bad], initialDraftsNotCovered: 0 }));
   assert.throws(() => parsePendingCorrections({ pendingCorrections: [], initialDraftsNotCovered: -1 }));
   assert.throws(() => parsePendingCorrections({ pendingCorrections: [], initialDraftsNotCovered: 0, extra: 1 }));
+});
+
+test('C2: parseOpCounter accepts the exact shape and rejects extra keys, bad status and negative counts',()=>{
+  const id='00000000-0000-4000-8000-000000000001';
+  const ok={dayOpen:true,inExam:[{visitId:id,patientName:'A',patientNumber:'CPN-1',status:'WITH_DOCTOR'}],doneToday:0};
+  assert.deepEqual(parseOpCounter(ok).inExam.length,1);
+  assert.throws(()=>parseOpCounter({...ok,saved:true}));
+  assert.throws(()=>parseOpCounter({...ok,doneToday:-1}));
+  assert.throws(()=>parseOpCounter({...ok,inExam:[{...ok.inExam[0],status:'EXITED'}]}));
+  assert.throws(()=>parseOpCounter({...ok,inExam:[{...ok.inExam[0],consultation:'x'}]}));
 });

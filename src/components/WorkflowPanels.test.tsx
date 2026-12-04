@@ -325,11 +325,12 @@ test('DOM only: Nurse exit list shows only name and CPN, exits once with operati
 });
 
 // Stage C1: the counter follows the nurse's own grants. Hiding is a convenience; with unreadable grants nothing is hidden.
-async function mountCounter(caps:string[]|'unreadable',opts:{pending?:any[];exitable?:any[]|'403'}={}){
+async function mountCounter(caps:string[]|'unreadable',opts:{pending?:any[];exitable?:any[]|'403';counter?:any|'409'}={}){
  const previous=globalThis.fetch;const pend=opts.pending??[{arrivalId:U(6),patientId:U(2),patientName:'Synthetic',patientNumber:'CPN-7',arrivalCondition:'Moderately Unwell',patientWords:'cough',recordedAt:new Date(Date.now()-7*60000).toISOString()}];
  globalThis.fetch=async(url,o)=>{const u=String(url);
   if(u==='/me/capabilities')return caps==='unreadable'?new Response('x',{status:500}):json({role:'Nurse',capabilities:caps});
   if(u==='/operational/arrivals/pending')return json({arrivals:pend});
+  if(u==='/operational/counter')return opts.counter==='409'||opts.counter===undefined?new Response('{}',{status:409,headers:{'Content-Type':'application/json'}}):json(opts.counter);
   if(u==='/visits/exitable')return opts.exitable==='403'||(caps!=='unreadable'&&!caps.includes('EXIT'))?new Response('{}',{status:403,headers:{'Content-Type':'application/json'}}):json({visits:opts.exitable??[{visitId:U(4),patientName:'Exit Person',patientNumber:'CPN-9'}]});
   if(u.endsWith('/cases'))return json({cases:[{caseId:U(3),title:'Synthetic case',openedAt:'2026-11-25T10:00:00Z'}]});
   if(u.includes('/personal-fields'))return new Response('x',{status:500});
@@ -389,4 +390,14 @@ test('C1: the counter header has a Light/Dark button that calls the theme toggle
  await act(async()=>root.render(<NurseWorkSurface view={{session:{role:'Nurse',csrf:CSRF}} as any} onSignOut={()=>{}} language="en" theme="light" onToggleTheme={()=>{n++;}}/>));await act(async()=>{});
  try{const b=document.querySelector('[data-testid="theme-toggle"]') as HTMLElement;assert.equal(b.textContent,'Dark');await act(async()=>b.click());assert.equal(n,1);}
  finally{await act(async()=>root.unmount());globalThis.fetch=previous;}
+});
+
+test('C2: In exam tab and Done today tile show names, CPN and a two-value status; a 409 (no open day) shows neither',async()=>{
+ const counter={dayOpen:true,inExam:[{visitId:U(8),patientName:'In Room',patientNumber:'CPN-9',status:'WITH_DOCTOR'},{visitId:U(9),patientName:'Waiting Room',patientNumber:'CPN-10',status:'AWAITING_DOCTOR'}],doneToday:4};
+ const h=await mountCounter(ALL,{counter});try{
+  assert.ok(document.querySelector('[data-testid="tile-inexam"]')!.textContent!.startsWith('2'));assert.ok(document.querySelector('[data-testid="tile-done"]')!.textContent!.startsWith('4'));
+  const panel=document.querySelector('[data-testid="panel-inexam"]')!.textContent!;assert.ok(panel.includes('In Room')&&panel.includes('With the Doctor')&&panel.includes('Awaiting the Doctor')&&panel.includes('CPN-10'));
+  assert.ok(document.querySelector('[data-testid="tab-inexam"]'));
+ }finally{await h.close();}
+ const h2=await mountCounter(ALL);try{assert.equal(document.querySelector('[data-testid="tile-inexam"]'),null);assert.equal(document.querySelector('[data-testid="tile-done"]'),null);assert.equal(document.querySelector('[data-testid="tab-inexam"]'),null);}finally{await h2.close();}
 });

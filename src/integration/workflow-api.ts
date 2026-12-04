@@ -56,6 +56,13 @@ export function parseOpExitable(value: unknown): OpExitable[] {
   if (Object.keys(o).length !== 1 || !Array.isArray(o.visits) || o.visits.length > 200) throw new Error('Invalid response');
   return o.visits.map(x => { const r = record(x); if (Object.keys(r).length !== 3) throw new Error('Invalid response'); return { visitId: uuid(r.visitId), patientName: str(r.patientName), patientNumber: str(r.patientNumber) }; });
 }
+export interface OpCounter { inExam: { visitId: string; patientName: string; patientNumber: string; status: 'AWAITING_DOCTOR' | 'WITH_DOCTOR' }[]; doneToday: number }
+export function parseOpCounter(value: unknown): OpCounter {
+  const o = record(value);
+  if (Object.keys(o).length !== 3 || o.dayOpen !== true || !Array.isArray(o.inExam) || o.inExam.length > 200 || typeof o.doneToday !== 'number' || !Number.isInteger(o.doneToday) || o.doneToday < 0) throw new Error('Invalid response');
+  return { doneToday: o.doneToday, inExam: o.inExam.map(x => { const r = record(x); if (Object.keys(r).length !== 4 || (r.status !== 'AWAITING_DOCTOR' && r.status !== 'WITH_DOCTOR')) throw new Error('Invalid response');
+    return { visitId: uuid(r.visitId), patientName: str(r.patientName), patientNumber: str(r.patientNumber), status: r.status }; }) };
+}
 export function parseOpPending(value: unknown): OpPending[] {
   const o = record(value);
   if (Object.keys(o).length !== 1 || !Array.isArray(o.arrivals) || o.arrivals.length > 500) throw new Error('Invalid response');
@@ -203,6 +210,7 @@ export interface WorkflowApi {
   opSearch(query: string): Promise<{ patients: OpPatient[]; hasMore: boolean }>;
   opCases(patientId: string): Promise<OpCase[]>;
   opPending(): Promise<OpPending[]>;
+  opCounter(): Promise<OpCounter>;
   myCapabilities(): Promise<MyCapabilities>;
   opExitable(): Promise<OpExitable[]>;
   saveConsultation(input: { operationId: string; visitId: string; consultation: Consultation }, csrf: string): Promise<ConsultationSaved>;
@@ -273,6 +281,7 @@ export function createWorkflowApi(origin: string, fetcher: typeof fetch = global
     },
     opExitable: () => call('GET', '/visits/exitable', parseOpExitable),
     myCapabilities: () => call('GET', '/me/capabilities', parseMyCapabilities),
+    opCounter: () => call('GET', '/operational/counter', parseOpCounter),
     opPending: () => call('GET', '/operational/arrivals/pending', parseOpPending),
     saveConsultation(input, csrf) {
       if (!UUID.test(input.operationId) || !UUID.test(input.visitId)) return Promise.reject(new ApiFailure(400, 'invalid'));

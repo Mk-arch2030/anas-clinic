@@ -31,6 +31,15 @@ function registerOperationalRoutes(scope, { auth, cookieToken }) {
   read('/operational/arrivals/pending', async client => ({ arrivals: (await new ArrivalRepository(client).pending()).map(r => ({ arrivalId: r.arrival_id, patientId: r.patient_id,
     patientName: r.patient_name, patientNumber: r.clinic_patient_number, arrivalCondition: r.arrival_condition, patientWords: r.patient_words,
     recordedAt: new Date(r.recorded_at).toISOString() })) }));
+  // Stage C2: counter summary. Names + CPN + a two-value status for today's visits that are not exited or cancelled, and a count of today's exited visits. Read only; no consultation content, no saved flag.
+  read('/operational/counter', async client => {
+    const day = (await client.query(`SELECT clinic_day_id FROM public.clinic_days WHERE status='OPEN'`)).rows[0];
+    const rows = (await client.query(`SELECT v.visit_id, v.encounter_status, p.name, p.clinic_patient_number
+      FROM vip_clinical.visits v JOIN vip_clinical.cases c ON c.case_id=v.case_id JOIN public.patients p ON p.patient_id=c.patient_id
+      WHERE v.clinic_day_id=$1 AND v.encounter_status IN ('AWAITING_DOCTOR','WITH_DOCTOR') ORDER BY lower(p.name), v.visit_id LIMIT 200`, [day.clinic_day_id])).rows;
+    const done = (await client.query(`SELECT count(*)::int AS n FROM vip_clinical.visits WHERE clinic_day_id=$1 AND encounter_status='EXITED'`, [day.clinic_day_id])).rows[0];
+    return { dayOpen: true, inExam: rows.map(r => ({ visitId: r.visit_id, patientName: r.name, patientNumber: r.clinic_patient_number, status: r.encounter_status })), doneToday: done.n };
+  });
   // Stage C1: the signed-in actor's own capabilities, so the counter can hide what is not delegated. Read only, no Clinic Day needed, only the actor's OWN row.
   scope.get('/me/capabilities', async request => auth.withAuthorized(cookieToken(request.headers.cookie), 'SELF_CAPABILITIES_READ', undefined, async ({ actor, client }) => {
     if (actor.role === 'Doctor') return { role: 'Doctor', capabilities: [...CAPABILITIES] };

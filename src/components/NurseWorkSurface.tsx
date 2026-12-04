@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NursePersonalEdit } from './PatientPersonalEdit';
 import { ApiFailure } from '../integration/web-api-client';
 import type { SessionView } from '../integration/session-coordinator';
-import { ARRIVAL_GRADES, createWorkflowApi, type ArrivalGrade, type OpCase, type OpPatient, type OpPending, type OpExitable } from '../integration/workflow-api';
+import { ARRIVAL_GRADES, createWorkflowApi, type ArrivalGrade, type OpCase, type OpPatient, type OpPending, type OpExitable, type OpCounter } from '../integration/workflow-api';
 const GRADE_AR: Record<ArrivalGrade, string> = { 'Normal': 'عادي', 'Moderately Unwell': 'تعبان بدرجة متوسطة', 'Severely Unwell': 'تعبان بشدة' };
 const MSG: Record<string, [string, string]> = {
   forbidden: ['هذه العملية غير مفوّضة لك من الطبيب.', 'The Doctor has not delegated this action to you.'],
@@ -18,7 +18,7 @@ const CAP_LABEL: Record<Cap, [string, string]> = {
   OPERATIONAL_VIEW: ['رؤية اليوم', "Today's view"], ARRIVAL: ['تسجيل وصول المريض', 'Record patient arrival'], PATIENT_DATA_RECORDING: ['تسجيل بيانات المريض', 'Record patient data'],
   VISIT_START: ['بدء الزيارة', 'Start a visit'], EXIT: ['تسجيل خروج المريض', 'Record patient exit'], PATIENT_PERSONAL_EDIT: ['تعديل البيانات الشخصية', 'Edit personal data'], DOCTOR_NOTIFICATION: ['إخطار الطبيب', 'Notify the Doctor'] };
 const GRADE_COLOR: Record<ArrivalGrade, string> = { 'Normal': 'var(--theme-status-success)', 'Moderately Unwell': 'var(--theme-status-warning)', 'Severely Unwell': 'var(--theme-status-danger)' };
-type Tab = 'arrived' | 'exit';
+type Tab = 'arrived' | 'inexam' | 'exit';
 export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, theme, onToggleTheme }: { view: SessionView; onSignOut: () => void; language: 'ar' | 'en'; onToggleLanguage?: () => void; theme?: 'light' | 'dark'; onToggleTheme?: () => void }) {
   const ar = language === 'ar'; const api = useRef(createWorkflowApi(window.location.origin)).current; const csrf = view.session?.csrf ?? '';
   const t = (a: string, e: string) => ar ? a : e;
@@ -34,18 +34,20 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
   const [exitable, setExitable] = useState<OpExitable[] | null>(null); const exitOp = useRef<{ key: string; id: string } | null>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   const reloadExit = async () => { try { setExitable(await api.opExitable()); } catch { setExitable(null); } };
-  useEffect(() => { void reloadExit(); }, []);
+  const [counter, setCounter] = useState<OpCounter | null>(null);
+  const reloadCounter = async () => { try { setCounter(await api.opCounter()); } catch { setCounter(null); } };
+  useEffect(() => { void reloadExit(); void reloadCounter(); }, []);
   async function exitPatient(v: OpExitable) {
     if (busy) return; setBusy(true); setNotice(''); setDone('');
     if (exitOp.current?.key !== v.visitId) exitOp.current = { key: v.visitId, id: crypto.randomUUID() };
     try { await api.exitVisit({ operationId: exitOp.current.id, visitId: v.visitId }, csrf); exitOp.current = null;
-      setDone(ar ? 'تم تسجيل خروج المريض. اسمك مسجّل كمن سجّله.' : 'Patient exit recorded. You are recorded as who recorded it.'); await reloadExit(); }
-    catch (e) { fail(e); await reloadExit(); } finally { setBusy(false); }
+      setDone(ar ? 'تم تسجيل خروج المريض. اسمك مسجّل كمن سجّله.' : 'Patient exit recorded. You are recorded as who recorded it.'); await reloadExit(); await reloadCounter(); }
+    catch (e) { fail(e); await reloadExit(); await reloadCounter(); } finally { setBusy(false); }
   }
   const arrivalOp = useRef<string | null>(null); const startOp = useRef<{ key: string; id: string } | null>(null);
   // A "not delegated" answer means the grants may have changed: read them again so the screen follows.
   const fail = (e: unknown) => { setNotice(e instanceof ApiFailure ? e.kind : 'unavailable'); if (e instanceof ApiFailure && e.kind === 'forbidden') loadCaps(); };
-  const reload = async () => { try { setPending(await api.opPending()); } catch (e) { setPending(null); fail(e); } };
+  const reload = async () => { try { setPending(await api.opPending()); void reloadCounter(); } catch (e) { setPending(null); fail(e); } };
   useEffect(() => { void reload(); }, []);
   useEffect(() => { setCases([]); setPicked(''); if (patient) api.opCases(patient.patientId).then(c => { setCases(c); setPicked(c.length === 1 ? c[0].caseId : ''); }).catch(fail); }, [patient?.patientId]);
   async function search() { setNotice(''); setDone(''); try { setFound((await api.opSearch(q)).patients); } catch (e) { setFound(null); fail(e); } }
@@ -81,14 +83,16 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
         <p className="text-sm theme-text-secondary mt-1">{t('اطلب من الطبيب تفويضك لتظهر المرضى والوصول هنا.', 'Ask the Doctor to delegate it so patients and arrivals show here.')}</p></section> : <>
     <div className="grid grid-cols-2 gap-2 mb-3" data-testid="counter-strip">
       {tile(pending === null ? '—' : pending.length, t('منتظرون', 'Waiting'), 'waiting')}
-      {showExit && tile(exitable!.length, t('جاهزون للخروج', 'Ready to exit'), 'exit')}</div>
+      {showExit && tile(exitable!.length, t('جاهزون للخروج', 'Ready to exit'), 'exit')}
+      {counter && tile(counter.inExam.length, t('في الكشف', 'In exam'), 'inexam')}
+      {counter && tile(counter.doneToday, t('خلصوا النهارده', 'Done today'), 'done')}</div>
     <section className="theme-surface rounded-xl border theme-border p-3 mb-3"><h2 className="font-semibold text-sm">{t('ابحث عن المريض', 'Find the patient')}</h2>
       <form className="flex gap-2 mt-2" onSubmit={e => { e.preventDefault(); void search(); }}>
         <input ref={searchBox} className="flex-1 border rounded-lg p-3 theme-input theme-border" value={q} onChange={e => setQ(e.target.value)} maxLength={80} placeholder={t('الاسم أو رقم CPN', 'Name or CPN')} />
         <button type="submit" className="px-4 py-2 rounded-lg theme-action-primary font-semibold">{t('بحث', 'Search')}</button></form>
       {found && (found.length === 0 ? <p className="text-sm mt-2">{t('لا يوجد مريض مطابق.', 'No matching patient.')}</p> :
         <ul className="mt-2 space-y-1">{found.map(p => <li key={p.patientId}><button type="button" className="w-full text-start border theme-border rounded-lg p-3 theme-surface-nested" onClick={() => openPatient(p)}>{p.name} — {p.patientNumber}</button></li>)}</ul>)}</section>
-    <div role="tablist" className="flex gap-2 mb-3">{tabBtn('arrived', t('وصلوا', 'Arrived'), pending === null ? null : pending.length)}{showExit && tabBtn('exit', t('جاهز للخروج', 'Ready to exit'), exitable!.length)}</div>
+    <div role="tablist" className="flex gap-2 mb-3">{tabBtn('arrived', t('وصلوا', 'Arrived'), pending === null ? null : pending.length)}{counter && tabBtn('inexam', t('في الكشف', 'In exam'), counter.inExam.length)}{showExit && tabBtn('exit', t('جاهز للخروج', 'Ready to exit'), exitable!.length)}</div>
     <section hidden={tab !== 'arrived'} aria-label={t('الواصلون', 'Arrived')} data-testid="panel-arrived">
       {pending === null ? <p className="text-sm theme-text-secondary">{t('تعذر تحميل الواصلين (قد لا يكون هناك يوم عيادة مفتوح).', 'Could not load arrivals (there may be no open clinic day).')}</p>
         : pending.length === 0 ? <p className="text-sm theme-text-secondary">{t('لا وصول بانتظار بدء الزيارة.', 'No arrivals waiting for a visit.')}</p>
@@ -97,6 +101,10 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
             <div className="flex justify-between gap-2"><strong>{a.patientName}</strong><span className="text-xs theme-text-secondary shrink-0">{m === null ? '' : t(`${m} د انتظار`, `${m} min wait`)}</span></div>
             <div className="text-xs theme-text-secondary">{a.patientNumber} · {ar ? GRADE_AR[a.arrivalCondition] : a.arrivalCondition}</div>
             <div className="text-sm mt-1 line-clamp-2">{a.patientWords}</div></button></li>; })}</ul>}</section>
+    {counter && <section hidden={tab !== 'inexam'} aria-label={t('في الكشف', 'In exam')} className="theme-surface rounded-xl border theme-border p-3 mb-4" data-testid="panel-inexam"><h2 className="font-semibold">{t('في الكشف', 'In exam')}</h2>
+      {counter.inExam.length === 0 ? <p className="text-sm mt-2">{t('لا يوجد مريض في الكشف الآن.', 'No patient is in the exam now.')}</p> :
+        <ul className="mt-2 space-y-2">{counter.inExam.map(v => <li key={v.visitId} className="border theme-border rounded-lg p-3 text-sm theme-surface-nested"><strong>{v.patientName}</strong> — {v.patientNumber}
+          <div className="text-xs theme-text-secondary mt-1">{v.status === 'WITH_DOCTOR' ? t('مع الطبيب', 'With the Doctor') : t('بانتظار الطبيب', 'Awaiting the Doctor')}</div></li>)}</ul>}</section>}
     {exitable && can('EXIT') && <section hidden={tab !== 'exit'} aria-label={t('خروج المرضى', 'Patient exit')} className="theme-surface rounded-xl border theme-border p-3 mb-4" data-testid="panel-exit"><h2 className="font-semibold">{t('جاهزون للخروج', 'Ready to exit')}</h2>
       <p className="text-sm theme-text-secondary">{t('زيارات حفظ الطبيب كشفها. لا تُعرض تفاصيل الكشف.', 'Visits whose consultation the Doctor has saved. No consultation details are shown.')}</p>
       {exitable.length === 0 ? <p className="text-sm mt-2">{t('لا توجد زيارة جاهزة للخروج.', 'No visit is ready to exit.')}</p> :
