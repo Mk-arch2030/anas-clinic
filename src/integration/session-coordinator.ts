@@ -45,7 +45,12 @@ export class SessionCoordinator {
   async refresh() {
     // Reconcile server identity; never retry mutations or trust cached identity.
     if (this.view.busy) return;
-    const { id,signal } = this.begin({ state:'checking',session:null,patient:null,mutationsBlocked:true });
+    // Return-from-background re-check of an already verified session: stay on the same screen and patient, but block every
+    // mutation until the server confirms again. A 401 or an unreachable server still locks the clinic (see failed()).
+    const background = this.view.state === 'authenticated' && this.view.session !== null && !this.view.logoutUnconfirmed && !this.view.registrationUnconfirmed;
+    const { id,signal } = this.begin(background
+      ? { mutationsBlocked:true,searchResults:this.view.searchResults,searchHasMore:this.view.searchHasMore }
+      : { state:'checking',session:null,patient:null,mutationsBlocked:true });
     for (let attempt = 0; attempt < 2; attempt++) {
       if (id !== this.generation || signal.aborted) return;
       try {
@@ -81,6 +86,8 @@ export class SessionCoordinator {
         }
         this.failed(error,id);
         if (id === this.generation && this.view.state === 'checking') this.set({ state:'unavailable' });
+        // Any other failure during a background re-check fails closed: the identity was not re-confirmed.
+        if (id === this.generation && background && this.view.state === 'authenticated') this.set({ state:'unavailable',session:null,patient:null,mutationsBlocked:true });
         if (id === this.generation && this.view.state === 'unauthenticated') this.set({ logoutUnconfirmed:false });
         return;
       }

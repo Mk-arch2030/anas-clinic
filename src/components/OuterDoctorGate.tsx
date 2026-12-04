@@ -100,7 +100,7 @@ function ProtectedDoctorEntrance({ children }: { children: React.ReactNode }) {
   }, [view.state]);
   if (mayEnterDoctorClinic(view)) {
     const exitControl = { disabled: view.busy || view.registrationUnconfirmed, exit: () => { draftStore.clear(); verifiedActor.current = null; void model.logout(); } };
-    return <DoctorSessionProvider model={model}><ExitControlContext.Provider value={exitControl}><ProtectedIntakeDraftContext.Provider value={draftAccess}><div data-roby-gate="inside">
+    return <DoctorSessionProvider model={model}><ExitControlContext.Provider value={exitControl}><ProtectedIntakeDraftContext.Provider value={draftAccess}><div key={view.session!.actorIdentityReference} data-roby-gate="inside">
       <div className="no-print theme-surface border-b theme-border px-4 py-3 flex flex-wrap justify-between items-center gap-3">
         <div className="flex items-center gap-2 theme-text-primary text-sm font-semibold">
           <ShieldCheck className="w-5 h-5" />

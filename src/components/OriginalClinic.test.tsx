@@ -193,15 +193,13 @@ test('SRR-01: verified browser resume preserves an unsaved clinic draft', async 
       await new Promise<void>(resolve => setImmediate(resolve));
     });
     assert.ok(reads > before, 'focus must trigger server reconciliation');
+    // Approved change (Hamo, Dec 3 2026): a background re-check of an already verified session keeps the same screen and
+    // draft; mutations stay blocked until the server confirms. A 401 or unreachable server still closes the clinic (below).
     assert.ok(
-      document.querySelector('[data-roby-gate="outside"]'),
-      'gate must remain outside while session verification is pending'
-    );
-    assert.equal(
       document.querySelector('[data-roby-gate="inside"]'),
-      null,
-      'protected clinic must be unmounted while verification is pending'
+      'clinic stays mounted during a background re-check of a verified session'
     );
+    assert.equal(document.querySelector<HTMLInputElement>('form input')?.value, 'Unsaved Resume Patient');
 
     await act(async () => { release(); await held; });
     assert.ok(document.querySelector('[data-roby-gate="inside"]'));

@@ -233,3 +233,22 @@ test('login session verification outage recovers by refresh without repeating lo
   assert.equal(c.getSnapshot().patient, null);
   c.dispose();
 });
+test('background re-check of a verified session keeps screen and patient, blocks mutations until confirmed', async () => {
+  let n = 0; const pending = deferred<ServerSession>();
+  const c = new SessionCoordinator(api({ session: () => (++n === 1 ? Promise.resolve(session) : pending.promise) }));
+  await c.refresh(); await c.retrieve(id); assert.equal(c.getSnapshot().patient?.patientId, id);
+  const again = c.refresh();
+  const mid = c.getSnapshot();
+  assert.equal(mid.state, 'authenticated'); assert.equal(mid.session?.role, 'Doctor'); assert.equal(mid.patient?.patientId, id); assert.equal(mid.mutationsBlocked, true);
+  await c.register(registration); assert.equal(c.getSnapshot().patient?.patientId, id, 'no mutation while re-checking');
+  pending.resolve(session); await again;
+  assert.equal(c.getSnapshot().state, 'authenticated'); assert.equal(c.getSnapshot().mutationsBlocked, false); assert.equal(c.getSnapshot().patient?.patientId, id);
+});
+test('background re-check: 401 locks the clinic, unreachable server locks it, other failure fails closed', async () => {
+  for (const [err, state] of [[new ApiFailure(401, 'unauthorized'), 'unauthenticated'], [new ApiFailure(0, 'unavailable'), 'unavailable'], [new ApiFailure(429, 'throttled'), 'unavailable']] as const) {
+    let n = 0;
+    const c = new SessionCoordinator(api({ session: async () => { if (++n === 1) return session; throw err; } }));
+    await c.refresh(); await c.retrieve(id); await c.refresh();
+    assert.equal(c.getSnapshot().state, state); assert.equal(c.getSnapshot().session, null); assert.equal(c.getSnapshot().patient, null); assert.equal(c.getSnapshot().mutationsBlocked, true);
+  }
+});
