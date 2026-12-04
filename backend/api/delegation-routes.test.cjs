@@ -85,3 +85,26 @@ test('A2: already in the requested state writes nothing; bad bodies give 400; Nu
   assert.equal(await code(signInHarness('Doctor', []).call({ enabled: false })), 409);
   assert.equal(await code(signInHarness('Doctor', [NR[0], NR[0]]).call({ enabled: false })), 409);
 });
+
+// Stage B1: GET /staff/nurses lists every Nurse of this Doctor, read only, Doctor only, no password data, with the limit constant.
+function listHarness(role, rows) {
+  const routes = {}; const scope = { get: (u, ...a) => routes['GET ' + u] = a.at(-1), post: (u, ...a) => routes['POST ' + u] = a.at(-1) };
+  const queries = [];
+  const client = { query: async (sql, params) => { queries.push({ sql, params }); return { rows }; } };
+  const actor = { role, lifecycle: 'ACTIVE', actorIdentityReference: 'd' };
+  const auth = { withAuthorized: async (_t, op, _c, work) => { authorize(actor, op, { mode: 'DOCTOR_NURSE', delegation: { nurse_id: 'd', doctor_id: 'x', mode: 'LIMITED', capabilities: [] }, grantor: { actor_role: 'DOCTOR', actor_id: 'x', lifecycle_state: 'ACTIVE' } }); return work({ actor, client }); } };
+  registerDelegationRoutes(scope, { auth, cookieToken: () => 't' });
+  return { queries, call: () => routes['GET /staff/nurses']({ headers: {} }) };
+}
+test('B1: Doctor lists all own nurses with the limit; query is read only, scoped to the Doctor, selects no verifier', async () => {
+  const { MAX_NURSES } = require('./delegation-routes');
+  const h = listHarness('Doctor', [{ nurse_id: 'n1', login_label: 'MR_ROBY', lifecycle_state: 'ACTIVE', enabled: true }, { nurse_id: 'n2', login_label: 'MS_NOUR', lifecycle_state: 'ACTIVE', enabled: false }]);
+  assert.deepEqual(await h.call(), { nurses: [{ nurseId: 'n1', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }, { nurseId: 'n2', loginLabel: 'MS_NOUR', lifecycle: 'ACTIVE', signInEnabled: false }], limit: MAX_NURSES });
+  assert.equal(MAX_NURSES, 2);
+  assert.equal(h.queries.length, 1); assert.deepEqual(h.queries[0].params, ['d']);
+  assert.ok(/^\s*SELECT/i.test(h.queries[0].sql) && /WHERE d\.doctor_id = \$1/.test(h.queries[0].sql) && !/verifier|password|UPDATE|INSERT|DELETE/i.test(h.queries[0].sql));
+  assert.deepEqual((await listHarness('Doctor', []).call()).nurses, []);
+});
+test('B1: a Nurse session gets 403 and no query runs', async () => {
+  const n = listHarness('Nurse', [{}]); assert.equal(await code(n.call()), 403); assert.equal(n.queries.length, 0);
+});

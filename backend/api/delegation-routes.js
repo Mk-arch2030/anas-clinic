@@ -7,6 +7,8 @@
 const { AuthError } = require('../auth/errors');
 const { CAPABILITIES } = require('../auth/authorization');
 
+// Stage B: how many Nurse accounts this clinic may have. One constant; the 'add nurse' step (B3) will enforce it too.
+const MAX_NURSES = 2;
 function shape(body, keys) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== keys.length || keys.some(k => !(k in body))) throw new AuthError(400);
   if (!CAPABILITIES.includes(body.capability) || !Number.isInteger(body.expectedVersion) || body.expectedVersion < 1) throw new AuthError(400);
@@ -26,6 +28,11 @@ function registerDelegationRoutes(scope, { auth, cookieToken }) {
     const rows = (await client.query(`SELECT c.login_label, a.lifecycle_state, c.enabled FROM vip_auth.delegations d JOIN public.actors a ON a.actor_id = d.nurse_id JOIN vip_auth.credentials c ON c.actor_id = d.nurse_id WHERE d.doctor_id = $1`, [actor.actorIdentityReference])).rows;
     if (rows.length !== 1) throw new AuthError(409);
     return { loginLabel: String(rows[0].login_label), lifecycle: rows[0].lifecycle_state, signInEnabled: rows[0].enabled === true };
+  }));
+  // Stage B1, read only: every Nurse this Doctor delegates to. No password data is ever selected.
+  scope.get('/staff/nurses', async request => auth.withAuthorized(token(request), 'STAFF_READ', undefined, async ({ actor, client }) => {
+    const rows = (await client.query(`SELECT d.nurse_id, c.login_label, a.lifecycle_state, c.enabled FROM vip_auth.delegations d JOIN public.actors a ON a.actor_id = d.nurse_id JOIN vip_auth.credentials c ON c.actor_id = d.nurse_id WHERE d.doctor_id = $1 ORDER BY c.login_label`, [actor.actorIdentityReference])).rows;
+    return { nurses: rows.map(r => ({ nurseId: String(r.nurse_id), loginLabel: String(r.login_label), lifecycle: r.lifecycle_state, signInEnabled: r.enabled === true })), limit: MAX_NURSES };
   }));
   // Stage A2: the Doctor turns the Nurse's sign-in on or off. Only credentials.enabled changes (nothing else, no password data, no actor state).
   // While off, every Nurse request fails 401 at session validation, including sessions already open; turning it back on restores them.
@@ -62,4 +69,4 @@ function registerDelegationRoutes(scope, { auth, cookieToken }) {
     });
   }
 }
-module.exports = { registerDelegationRoutes };
+module.exports = { registerDelegationRoutes, MAX_NURSES };

@@ -748,8 +748,8 @@ test('grants box shows a retry button and the failure kind when permissions cann
 test('A1: staff tab shows the Nurse card with label and status, and a retry button when loading fails', async () => {
   const { StaffManagement } = await import('./StaffManagement');
   let calls = 0;
-  const ok: any = { staff: { loadNurse: async () => ({ loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }) }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
-  const bad: any = { staff: { loadNurse: async () => { calls++; throw new Error('x'); } }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
+  const ok: any = { staff: { loadNurses: async () => ({ nurses: [{ nurseId: '11111111-1111-4111-8111-111111111111', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }], limit: 2 }) }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
+  const bad: any = { staff: { loadNurses: async () => { calls++; throw new Error('x'); } }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
   const root = createRoot(document.getElementById('root')!);
   try {
     await act(async () => { root.render(<StaffManagement boundary={ok} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
@@ -767,7 +767,7 @@ test('A1: staff tab shows the Nurse card with label and status, and a retry butt
 test('A2: turning Nurse sign-in off needs a confirm click, on is one click, a failure shows an error and keeps the old state', async () => {
   const { StaffManagement } = await import('./StaffManagement');
   const calls: boolean[] = []; let fail = false;
-  const b: any = { staff: { loadNurse: async () => ({ loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }),
+  const b: any = { staff: { loadNurses: async () => ({ nurses: [{ nurseId: '11111111-1111-4111-8111-111111111111', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }], limit: 2 }),
     setNurseSignIn: async (e: boolean) => { calls.push(e); if (fail) throw new Error('x'); return { loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: e }; } },
     nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
   const click = async (el: Element | undefined) => { assert.ok(el); await act(async () => { el!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); }); };
@@ -787,5 +787,21 @@ test('A2: turning Nurse sign-in off needs a confirm click, on is one click, a fa
     await click(btn('تشغيل دخول الممرض'));
     assert.deepEqual(calls, [false, false, true]);
     assert.equal(document.querySelector('[data-testid="nurse-status"]')!.textContent, 'نشط');
+  } finally { await act(async () => root.unmount()); }
+});
+
+test('B1: with two nurses the staff tab lists both read only (no on/off switch yet); with none it says so', async () => {
+  const { StaffManagement } = await import('./StaffManagement');
+  const mk = (nurses: any[]): any => ({ staff: { loadNurses: async () => ({ nurses, limit: 2 }), setNurseSignIn: async () => { throw new Error('must not be called'); } }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } });
+  const two = [{ nurseId: '11111111-1111-4111-8111-111111111111', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true },
+    { nurseId: '22222222-2222-4222-8222-222222222222', loginLabel: 'MS_NOUR', lifecycle: 'ACTIVE', signInEnabled: false }];
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => { root.render(<StaffManagement boundary={mk(two)} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
+    const list = document.querySelector('[data-testid="nurse-list"]')!;
+    assert.ok(list.textContent!.includes('MR_ROBY') && list.textContent!.includes('MS_NOUR') && list.textContent!.includes('2 من 2'));
+    assert.equal(document.querySelector('[data-testid="nurse-signin-toggle"]'), null);
+    await act(async () => { root.render(<StaffManagement key="none" boundary={mk([])} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(document.querySelector('[data-testid="nurse-card"]')!.textContent!.includes('لا يوجد ممرض بعد'));
   } finally { await act(async () => root.unmount()); }
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { StaffNurse } from '../integration/web-api-client';
+import type { StaffNurse, StaffNurseEntry } from '../integration/web-api-client';
 import type { ClinicBoundary } from '../integration/clinic-boundary';
 import { NurseGrantsPanel } from './NurseGrantsPanel';
 
@@ -8,12 +8,17 @@ import { NurseGrantsPanel } from './NurseGrantsPanel';
 function NurseCard({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {
   const ar = language === 'ar';
   const [nurse, setNurse] = useState<StaffNurse | null>(null);
+  const [many, setMany] = useState<readonly StaffNurseEntry[]>([]); const [limit, setLimit] = useState<number | null>(null); const [empty, setEmpty] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const load = () => {
     if (!boundary.staff) { setLoading(false); return; }
     setLoading(true); setFailed(false);
-    boundary.staff.loadNurse().then(n => { setNurse(n); setLoading(false); },
+    // B1: ask for the whole list. One nurse keeps the single-nurse card (with the A2 switch); several are shown read only until B2.
+    boundary.staff.loadNurses().then(r => {
+      setLimit(r.limit); setEmpty(r.nurses.length === 0);
+      if (r.nurses.length === 1) { setNurse(r.nurses[0]); setMany([]); } else { setNurse(null); setMany(r.nurses); }
+      setLoading(false); },
       () => { setFailed(true); setLoading(false); });
   };
   useEffect(() => { load(); }, [boundary]);
@@ -44,6 +49,12 @@ function NurseCard({ boundary, language }: { boundary: ClinicBoundary; language:
         {err && <p role="alert" className="mt-2">{err}</p>}
       </div>}
       </div>
+      : many.length > 1 ? <div data-testid="nurse-list">
+          <p className="text-xs opacity-70 mb-2">{ar ? `ممرضون: ${many.length} من ${limit}` : `Nurses: ${many.length} of ${limit}`}. {ar ? 'إدارة كل ممرض على حدة قريبًا.' : 'Managing each nurse separately is coming.'}</p>
+          <ul className="space-y-2">{many.map(n => <li key={n.nurseId} className="flex items-center justify-between gap-3 border rounded-lg p-2">
+            <span className="font-bold" dir="ltr">{n.loginLabel}</span>
+            <span className="text-xs px-2 py-1 rounded-full border">{n.lifecycle === 'ACTIVE' && n.signInEnabled ? (ar ? 'نشط' : 'Active') : (ar ? 'معطّل' : 'Disabled')}</span></li>)}</ul></div>
+      : empty ? <p className="text-sm">{ar ? 'لا يوجد ممرض بعد.' : 'No nurse yet.'}</p>
       : loading ? <p className="text-sm" role="status">{ar ? 'جارٍ تحميل حساب الممرض…' : 'Loading the Nurse account…'}</p>
       : <div className="text-sm"><p>{failed ? (ar ? 'تعذر تحميل حساب الممرض.' : 'Could not load the Nurse account.') : (ar ? 'غير متصل.' : 'Not connected.')}</p>
         {failed && <button type="button" onClick={() => load()} className="mt-2 px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إعادة المحاولة' : 'Try again'}</button>}</div>}

@@ -1,5 +1,5 @@
 import { SessionCoordinator, type SessionView } from './session-coordinator';
-import { ApiFailure, type FailureKind, type ServerClinicDay, type NurseDelegation, type NurseCapability, type StaffNurse, type WebApi } from './web-api-client';
+import { ApiFailure, type FailureKind, type ServerClinicDay, type NurseDelegation, type NurseCapability, type StaffNurse, type StaffNurses, type WebApi } from './web-api-client';
 import type { Registration } from './basic-patient';
 import type { RegistrationJournal } from './registration-uncertainty';
 
@@ -82,6 +82,11 @@ export class ConnectedPatientSession {
   async loadStaffNurse(): Promise<StaffNurse> {
     this.doctor(); if (!this.api.staffNurse) throw new Error('Not connected.');
     return this.api.staffNurse();
+  }
+  // Stage B1: every Nurse of this Doctor (read only).
+  async loadStaffNurses(): Promise<StaffNurses> {
+    this.doctor(); if (!this.api.staffNurses) throw new Error('Not connected.');
+    return this.api.staffNurses();
   }
   // Stage A2: one explicit Doctor action. The server reply is the only state we show; a failure never pretends the change happened.
   async setNurseSignIn(enabled: boolean): Promise<StaffNurse> {

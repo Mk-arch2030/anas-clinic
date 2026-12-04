@@ -1,6 +1,6 @@
 import type { ClinicDayRecord, PatientRecord, CaseRecord, VisitRecord, ActorRole, OperatingMode, PastHistory } from '../domain/types';
 import type { Registration, BasicPatient } from './basic-patient';
-import type { NurseDelegation, NurseCapability, StaffNurse } from './web-api-client';
+import type { NurseDelegation, NurseCapability, StaffNurse, StaffNurses } from './web-api-client';
 import type { ConnectedPatientSession } from './connected-patient-session';
 export type ClinicPatient = Omit<PatientRecord, 'dateOfBirth' | 'pastHistory' | 'registeredAt'> & {
   dateOfBirth: string | null; pastHistory: PastHistory | null; registeredAt: string | null;
@@ -32,7 +32,7 @@ export interface ClinicBoundary {
   completeCase(id: string, role: ActorRole): void;
   resetToSeed(): void;
   // Optional: only the protected (server-backed) boundary has Doctor-defined Nurse grants.
-  staff?: { loadNurse(): Promise<StaffNurse>; setNurseSignIn(enabled: boolean): Promise<StaffNurse> };
+  staff?: { loadNurse(): Promise<StaffNurse>; loadNurses(): Promise<StaffNurses>; setNurseSignIn(enabled: boolean): Promise<StaffNurse> };
   nurseGrants?: { get(): NurseDelegation | null; failure?(): string | null; note?(): string | null; load(): Promise<void>; change(action: 'grant' | 'revoke', capability: NurseCapability): Promise<void> };
 }
 export function toClinicPatient(patient: BasicPatient): ClinicPatient {
@@ -82,7 +82,7 @@ export function createProtectedClinicBoundary(model: ConnectedPatientSession): C
       const result = await model.register(input);
       return authorized() && result?.pastHistory ? toClinicPatient(result) : null;
     },
-    staff: { loadNurse: async () => { if (!authorized()) unsupported(); return model.loadStaffNurse(); }, setNurseSignIn: async enabled => { if (!authorized()) unsupported(); return model.setNurseSignIn(enabled); } },
+    staff: { loadNurse: async () => { if (!authorized()) unsupported(); return model.loadStaffNurse(); }, loadNurses: async () => { if (!authorized()) unsupported(); return model.loadStaffNurses(); }, setNurseSignIn: async enabled => { if (!authorized()) unsupported(); return model.setNurseSignIn(enabled); } },
     nurseGrants: {
       get: () => authorized() ? model.getNurseGrants() : null,
       failure: () => authorized() ? model.getNurseGrantFailure() : null,
