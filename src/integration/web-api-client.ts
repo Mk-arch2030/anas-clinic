@@ -51,6 +51,7 @@ export interface WebApi {
   retrieve(patientId: string, signal?: AbortSignal): Promise<BasicPatient>;
   nurseDelegation?(signal?: AbortSignal): Promise<NurseDelegation>;
   staffNurse?(signal?: AbortSignal): Promise<StaffNurse>;
+  setNurseSignIn?(enabled: boolean, csrf: string, signal?: AbortSignal): Promise<StaffNurse>;
   changeNurseGrant?(action: 'grant' | 'revoke', capability: NurseCapability, expectedVersion: number, csrf: string, signal?: AbortSignal): Promise<NurseDelegation>;
   clinicDay?(signal?: AbortSignal): Promise<ServerClinicDay | null>;
   openClinicDay?(workingDate: string, csrf: string, signal?: AbortSignal): Promise<ServerClinicDay | null>;
@@ -125,6 +126,10 @@ export function createWebApi({ origin, fetcher = globalThis.fetch }: { origin: s
         const row = record(value);
         if (Object.keys(row).length !== 1 || row.authenticated !== true) throw new Error('Invalid response');
       });
+    },
+    setNurseSignIn(enabled, csrf, signal) {
+      if (typeof enabled !== 'boolean') return Promise.reject(new ApiFailure(400,'invalid'));
+      return parsed(request('/staff/nurse/sign-in','POST',200,{ enabled },csrf,signal),parseStaffNurse);
     },
     staffNurse: signal => parsed(request('/staff/nurse','GET',200,undefined,undefined,signal),parseStaffNurse),
     nurseDelegation: signal => parsed(request('/delegations/nurse','GET',200,undefined,undefined,signal),parseDelegation),

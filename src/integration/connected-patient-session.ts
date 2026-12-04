@@ -83,6 +83,12 @@ export class ConnectedPatientSession {
     this.doctor(); if (!this.api.staffNurse) throw new Error('Not connected.');
     return this.api.staffNurse();
   }
+  // Stage A2: one explicit Doctor action. The server reply is the only state we show; a failure never pretends the change happened.
+  async setNurseSignIn(enabled: boolean): Promise<StaffNurse> {
+    const session = this.doctor(); if (!this.api.setNurseSignIn) throw new Error('Not connected.');
+    try { return await this.api.setNurseSignIn(enabled, session.csrf); }
+    catch (e) { throw new Error('The change was not applied. Reload the Nurse account and try again.'); }
+  }
   async loadNurseGrants() {
     const session = this.doctor(); if (!this.api.nurseDelegation) throw new Error('Not connected.');
     this.grantFailure = null;

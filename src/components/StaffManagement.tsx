@@ -17,13 +17,32 @@ function NurseCard({ boundary, language }: { boundary: ClinicBoundary; language:
       () => { setFailed(true); setLoading(false); });
   };
   useEffect(() => { load(); }, [boundary]);
+  const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const change = async (enabled: boolean) => {
+    if (!boundary.staff || busy) return;
+    setBusy(true); setErr(null);
+    try { setNurse(await boundary.staff.setNurseSignIn(enabled)); setConfirm(false); }
+    catch { setErr(ar ? 'لم يتم التغيير. أعد تحميل حساب الممرض وحاول مرة أخرى.' : 'The change was not applied. Reload the Nurse account and try again.'); }
+    finally { setBusy(false); }
+  };
   const active = nurse?.lifecycle === 'ACTIVE' && nurse.signInEnabled;
   return (
     <div className="rounded-lg border p-3 mb-3" data-testid="nurse-card">
-      {nurse ? <div className="flex items-center justify-between gap-3">
+      {nurse ? <div>
+      <div className="flex items-center justify-between gap-3">
         <div><div className="font-bold" dir="ltr">{nurse.loginLabel}</div>
           <div className="text-xs opacity-70">{ar ? 'ممرض العيادة' : 'Clinic nurse'}</div></div>
         <span data-testid="nurse-status" className="text-xs px-2 py-1 rounded-full border">{active ? (ar ? 'نشط' : 'Active') : (ar ? 'معطّل' : 'Disabled')}</span>
+      </div>
+      {nurse.lifecycle === 'ACTIVE' && <div className="mt-3 text-sm">
+        {nurse.signInEnabled && confirm
+          ? <div role="alertdialog"><p className="mb-2">{ar ? 'إيقاف دخول الممرض؟ لن يقدر يدخل أو يكمل شغله لحد ما تشغله تاني. صلاحياته المحفوظة ما بتتغيرش.' : 'Turn off the Nurse sign-in? They cannot sign in or keep working until you turn it back on. Saved permissions are unchanged.'}</p>
+            <div className="flex gap-2"><button type="button" disabled={busy} onClick={() => change(false)} className="px-3 py-1 rounded-lg theme-action-destructive disabled:opacity-50">{ar ? 'تأكيد الإيقاف' : 'Confirm turn off'}</button>
+              <button type="button" disabled={busy} onClick={() => setConfirm(false)} className="px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إلغاء' : 'Cancel'}</button></div></div>
+          : <button type="button" disabled={busy} data-testid="nurse-signin-toggle" onClick={() => nurse.signInEnabled ? setConfirm(true) : change(true)}
+              className={`px-3 py-1 rounded-lg disabled:opacity-50 ${nurse.signInEnabled ? 'theme-action-secondary' : 'theme-action-primary'}`}>{nurse.signInEnabled ? (ar ? 'إيقاف دخول الممرض' : 'Turn off Nurse sign-in') : (ar ? 'تشغيل دخول الممرض' : 'Turn on Nurse sign-in')}</button>}
+        {err && <p role="alert" className="mt-2">{err}</p>}
+      </div>}
       </div>
       : loading ? <p className="text-sm" role="status">{ar ? 'جارٍ تحميل حساب الممرض…' : 'Loading the Nurse account…'}</p>
       : <div className="text-sm"><p>{failed ? (ar ? 'تعذر تحميل حساب الممرض.' : 'Could not load the Nurse account.') : (ar ? 'غير متصل.' : 'Not connected.')}</p>
@@ -61,7 +80,6 @@ export function StaffManagement({ boundary, language }: { boundary: ClinicBounda
         <NurseCard boundary={boundary} language={language} />
         <p className="text-sm opacity-70 mb-3">{tr('إنشاء حساب الممرض، تشغيله وإيقافه، وإعادة كلمة السر ستظهر هنا. الطبيب يرى كلمة السر مرة واحدة عند الإنشاء.', 'Creating the Nurse account, enabling or disabling it and resetting the password will appear here. The Doctor sees the password once, when it is created.')}</p>
         <div className="flex flex-wrap gap-2 text-sm">
-          <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary opacity-40 cursor-not-allowed">{tr('تشغيل / إيقاف', 'Enable / disable')} · {soon}</button>
           <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary opacity-40 cursor-not-allowed">{tr('إعادة كلمة السر', 'Reset password')} · {soon}</button>
         </div>
       </section>

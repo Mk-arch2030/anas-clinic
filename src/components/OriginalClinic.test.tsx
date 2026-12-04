@@ -763,3 +763,29 @@ test('A1: staff tab shows the Nurse card with label and status, and a retry butt
     assert.equal(calls, 2, 'retry asks again');
   } finally { await act(async () => root.unmount()); }
 });
+
+test('A2: turning Nurse sign-in off needs a confirm click, on is one click, a failure shows an error and keeps the old state', async () => {
+  const { StaffManagement } = await import('./StaffManagement');
+  const calls: boolean[] = []; let fail = false;
+  const b: any = { staff: { loadNurse: async () => ({ loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }),
+    setNurseSignIn: async (e: boolean) => { calls.push(e); if (fail) throw new Error('x'); return { loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: e }; } },
+    nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
+  const click = async (el: Element | undefined) => { assert.ok(el); await act(async () => { el!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); }); };
+  const btn = (t: string) => [...document.querySelectorAll('[data-testid="nurse-card"] button')].find(x => x.textContent!.includes(t));
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => { root.render(<StaffManagement boundary={b} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
+    await click(btn('إيقاف دخول الممرض'));
+    assert.deepEqual(calls, [], 'first click only asks to confirm');
+    await click(btn('إلغاء')); assert.deepEqual(calls, []);
+    await click(btn('إيقاف دخول الممرض')); fail = true; await click(btn('تأكيد الإيقاف'));
+    assert.deepEqual(calls, [false]);
+    assert.ok(document.querySelector('[data-testid="nurse-card"]')!.textContent!.includes('لم يتم التغيير'));
+    assert.equal(document.querySelector('[data-testid="nurse-status"]')!.textContent, 'نشط', 'old state kept on failure');
+    fail = false; await click(btn('تأكيد الإيقاف'));
+    assert.equal(document.querySelector('[data-testid="nurse-status"]')!.textContent, 'معطّل');
+    await click(btn('تشغيل دخول الممرض'));
+    assert.deepEqual(calls, [false, false, true]);
+    assert.equal(document.querySelector('[data-testid="nurse-status"]')!.textContent, 'نشط');
+  } finally { await act(async () => root.unmount()); }
+});

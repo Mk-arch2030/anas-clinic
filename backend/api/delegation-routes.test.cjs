@@ -56,3 +56,32 @@ test('A1: zero or several Nurse rows give 409, a Nurse session gets 403 and no q
   assert.equal(await code(n.call()), 403);
   assert.equal(n.queries.length, 0);
 });
+
+// Stage A2: POST /staff/nurse/sign-in changes only credentials.enabled, Doctor only, CSRF checked, idempotent.
+function signInHarness(role, rows) {
+  const routes = {}; const scope = { get: (u, ...a) => routes['GET ' + u] = a.at(-1), post: (u, ...a) => routes['POST ' + u] = a.at(-1) };
+  const queries = [];
+  const client = { query: async (sql, params) => { queries.push({ sql, params }); return { rows: /^\s*UPDATE/i.test(sql) ? [{ enabled: params[0] }] : rows }; } };
+  const actor = { role, lifecycle: 'ACTIVE', actorIdentityReference: 'd' };
+  const auth = { withAuthorized: async (_t, op, c, work) => { authorize(actor, op, { mode: 'DOCTOR_NURSE', delegation: { nurse_id: 'd', doctor_id: 'x', mode: 'LIMITED', capabilities: [] }, grantor: { actor_role: 'DOCTOR', actor_id: 'x', lifecycle_state: 'ACTIVE' } }); return work({ actor, client }); } };
+  registerDelegationRoutes(scope, { auth, cookieToken: () => 't' });
+  return { queries, call: body => routes['POST /staff/nurse/sign-in']({ headers: { 'x-csrf-token': 'c' }, body }) };
+}
+const NR = [{ actor_id: 'n1', login_label: 'MR_ROBY', lifecycle_state: 'ACTIVE', enabled: true }];
+test('A2: Doctor turns sign-in off; only credentials.enabled is updated, for the Nurse row only, no password column touched', async () => {
+  const h = signInHarness('Doctor', NR);
+  assert.deepEqual(await h.call({ enabled: false }), { loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: false });
+  const up = h.queries.filter(q => /^\s*UPDATE/i.test(q.sql));
+  assert.equal(up.length, 1);
+  assert.ok(/UPDATE vip_auth\.credentials SET enabled = \$1, updated_at = CURRENT_TIMESTAMP WHERE actor_id = \$2/.test(up[0].sql) && !/verifier|version/i.test(up[0].sql));
+  assert.deepEqual(up[0].params, [false, 'n1']);
+});
+test('A2: already in the requested state writes nothing; bad bodies give 400; Nurse gets 403 with no query; 0 or 2 rows give 409', async () => {
+  const same = signInHarness('Doctor', NR);
+  assert.equal((await same.call({ enabled: true })).signInEnabled, true);
+  assert.equal(same.queries.filter(q => /^\s*UPDATE/i.test(q.sql)).length, 0);
+  for (const bad of [undefined, {}, { enabled: 'no' }, { enabled: false, x: 1 }, [true]]) assert.equal(await code(signInHarness('Doctor', NR).call(bad)), 400);
+  const n = signInHarness('Nurse', NR); assert.equal(await code(n.call({ enabled: false })), 403); assert.equal(n.queries.length, 0);
+  assert.equal(await code(signInHarness('Doctor', []).call({ enabled: false })), 409);
+  assert.equal(await code(signInHarness('Doctor', [NR[0], NR[0]]).call({ enabled: false })), 409);
+});

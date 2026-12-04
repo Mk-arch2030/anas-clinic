@@ -27,6 +27,23 @@ function registerDelegationRoutes(scope, { auth, cookieToken }) {
     if (rows.length !== 1) throw new AuthError(409);
     return { loginLabel: String(rows[0].login_label), lifecycle: rows[0].lifecycle_state, signInEnabled: rows[0].enabled === true };
   }));
+  // Stage A2: the Doctor turns the Nurse's sign-in on or off. Only credentials.enabled changes (nothing else, no password data, no actor state).
+  // While off, every Nurse request fails 401 at session validation, including sessions already open; turning it back on restores them.
+  scope.post('/staff/nurse/sign-in', { bodyLimit: 128 }, async request => {
+    const body = request.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.enabled !== 'boolean') throw new AuthError(400);
+    return auth.withAuthorized(token(request), 'STAFF_NURSE_SIGNIN', csrf(request), async ({ actor, client }) => {
+      const rows = (await client.query(`SELECT c.actor_id, c.login_label, a.lifecycle_state, c.enabled FROM vip_auth.delegations d JOIN public.actors a ON a.actor_id = d.nurse_id JOIN vip_auth.credentials c ON c.actor_id = d.nurse_id WHERE d.doctor_id = $1 FOR UPDATE OF c`, [actor.actorIdentityReference])).rows;
+      if (rows.length !== 1) throw new AuthError(409);
+      let enabled = rows[0].enabled === true;
+      if (enabled !== body.enabled) {
+        const up = (await client.query('UPDATE vip_auth.credentials SET enabled = $1, updated_at = CURRENT_TIMESTAMP WHERE actor_id = $2 RETURNING enabled', [body.enabled, rows[0].actor_id])).rows;
+        if (up.length !== 1) throw new AuthError(409);
+        enabled = up[0].enabled === true;
+      }
+      return { loginLabel: String(rows[0].login_label), lifecycle: rows[0].lifecycle_state, signInEnabled: enabled };
+    });
+  });
   for (const [path, operation, grant] of [['grant', 'DELEGATION_GRANT', true], ['revoke', 'DELEGATION_REVOKE', false]]) {
     scope.post('/delegations/nurse/' + path, { bodyLimit: 512 }, async request => {
       shape(request.body, ['capability', 'expectedVersion']);
