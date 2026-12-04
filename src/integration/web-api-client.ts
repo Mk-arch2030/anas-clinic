@@ -41,6 +41,7 @@ export function parseStaffNurse(value: unknown): StaffNurse {
       !['ACTIVE','DEACTIVATED'].includes(String(row.lifecycle)) || typeof row.signInEnabled !== 'boolean') throw new Error('Invalid response');
   return Object.freeze({ loginLabel: row.loginLabel, lifecycle: row.lifecycle as 'ACTIVE' | 'DEACTIVATED', signInEnabled: row.signInEnabled });
 }
+const NURSE_ID = /^[0-9a-f-]{36}$/i;
 export interface StaffNurseEntry extends StaffNurse { readonly nurseId: string }
 export interface StaffNurses { readonly nurses: readonly StaffNurseEntry[]; readonly limit: number }
 export function parseStaffNurses(value: unknown): StaffNurses {
@@ -66,6 +67,9 @@ export interface WebApi {
   staffNurse?(signal?: AbortSignal): Promise<StaffNurse>;
   staffNurses?(signal?: AbortSignal): Promise<StaffNurses>;
   setNurseSignIn?(enabled: boolean, csrf: string, signal?: AbortSignal): Promise<StaffNurse>;
+  setNurseSignInFor?(nurseId: string, enabled: boolean, csrf: string, signal?: AbortSignal): Promise<StaffNurse>;
+  nurseDelegationFor?(nurseId: string, signal?: AbortSignal): Promise<NurseDelegation>;
+  changeNurseGrantFor?(nurseId: string, action: 'grant' | 'revoke', capability: NurseCapability, expectedVersion: number, csrf: string, signal?: AbortSignal): Promise<NurseDelegation>;
   changeNurseGrant?(action: 'grant' | 'revoke', capability: NurseCapability, expectedVersion: number, csrf: string, signal?: AbortSignal): Promise<NurseDelegation>;
   clinicDay?(signal?: AbortSignal): Promise<ServerClinicDay | null>;
   openClinicDay?(workingDate: string, csrf: string, signal?: AbortSignal): Promise<ServerClinicDay | null>;
@@ -151,6 +155,18 @@ export function createWebApi({ origin, fetcher = globalThis.fetch }: { origin: s
     changeNurseGrant(action, capability, expectedVersion, csrf, signal) {
       if (!['grant','revoke'].includes(action) || !(NURSE_CAPABILITIES as readonly string[]).includes(capability) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return Promise.reject(new ApiFailure(400,'invalid'));
       return parsed(request('/delegations/nurse/'+action,'POST',200,{ capability, expectedVersion },csrf,signal),parseDelegation);
+    },
+    setNurseSignInFor(nurseId, enabled, csrf, signal) {
+      if (!NURSE_ID.test(nurseId) || typeof enabled !== 'boolean') return Promise.reject(new ApiFailure(400,'invalid'));
+      return parsed(request('/staff/nurses/'+nurseId+'/sign-in','POST',200,{ enabled },csrf,signal),parseStaffNurse);
+    },
+    nurseDelegationFor(nurseId, signal) {
+      if (!NURSE_ID.test(nurseId)) return Promise.reject(new ApiFailure(400,'invalid'));
+      return parsed(request('/delegations/nurses/'+nurseId,'GET',200,undefined,undefined,signal),parseDelegation);
+    },
+    changeNurseGrantFor(nurseId, action, capability, expectedVersion, csrf, signal) {
+      if (!NURSE_ID.test(nurseId) || !['grant','revoke'].includes(action) || !(NURSE_CAPABILITIES as readonly string[]).includes(capability) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return Promise.reject(new ApiFailure(400,'invalid'));
+      return parsed(request('/delegations/nurses/'+nurseId+'/'+action,'POST',200,{ capability, expectedVersion },csrf,signal),parseDelegation);
     },
     clinicDay: signal => parsed(request('/clinic-days/current','GET',200,undefined,undefined,signal),parseClinicDay),
     openClinicDay(workingDate, csrf, signal) {

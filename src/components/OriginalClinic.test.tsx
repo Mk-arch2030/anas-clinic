@@ -790,9 +790,9 @@ test('A2: turning Nurse sign-in off needs a confirm click, on is one click, a fa
   } finally { await act(async () => root.unmount()); }
 });
 
-test('B1: with two nurses the staff tab lists both read only (no on/off switch yet); with none it says so', async () => {
+test('B1/B2: with two nurses the staff tab lists both; with none it says so', async () => {
   const { StaffManagement } = await import('./StaffManagement');
-  const mk = (nurses: any[]): any => ({ staff: { loadNurses: async () => ({ nurses, limit: 2 }), setNurseSignIn: async () => { throw new Error('must not be called'); } }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } });
+  const mk = (nurses: any[]): any => ({ staff: { loadNurses: async () => ({ nurses, limit: 2 }), setNurseSignIn: async () => { throw new Error('single-nurse switch must not be called'); } }, nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } });
   const two = [{ nurseId: '11111111-1111-4111-8111-111111111111', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true },
     { nurseId: '22222222-2222-4222-8222-222222222222', loginLabel: 'MS_NOUR', lifecycle: 'ACTIVE', signInEnabled: false }];
   const root = createRoot(document.getElementById('root')!);
@@ -803,5 +803,34 @@ test('B1: with two nurses the staff tab lists both read only (no on/off switch y
     assert.equal(document.querySelector('[data-testid="nurse-signin-toggle"]'), null);
     await act(async () => { root.render(<StaffManagement key="none" boundary={mk([])} language="ar" />); await new Promise(r => setTimeout(r, 20)); });
     assert.ok(document.querySelector('[data-testid="nurse-card"]')!.textContent!.includes('لا يوجد ممرض بعد'));
+  } finally { await act(async () => root.unmount()); }
+});
+
+test('B2: each nurse row has its own switch (confirm to disable) and its own permissions, using that nurse id', async () => {
+  const { StaffManagement } = await import('./StaffManagement');
+  const calls: string[] = [];
+  const two = [{ nurseId: '11111111-1111-4111-8111-111111111111', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true },
+    { nurseId: '22222222-2222-4222-8222-222222222222', loginLabel: 'MS_NOUR', lifecycle: 'ACTIVE', signInEnabled: false }];
+  const b: any = { staff: { loadNurses: async () => ({ nurses: two, limit: 2 }), setNurseSignIn: async () => { throw new Error('no'); },
+    setNurseSignInFor: async (id: string, enabled: boolean) => { calls.push('signin:' + id.slice(0, 1) + ':' + enabled); return { loginLabel: 'MS_NOUR', lifecycle: 'ACTIVE', signInEnabled: enabled }; },
+    loadGrantsFor: async (id: string) => { calls.push('load:' + id.slice(0, 1)); return { mode: 'LIMITED', capabilities: ['EXIT'], version: 5 }; },
+    changeGrantFor: async (id: string, a: string, c: string, v: number) => { calls.push(`grant:${id.slice(0, 1)}:${a}:${c}:${v}`); return { mode: 'LIMITED', capabilities: ['EXIT', c], version: v + 1 }; } },
+    nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } };
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => { root.render(<StaffManagement boundary={b} language="en" />); await new Promise(r => setTimeout(r, 20)); });
+    const rows = document.querySelectorAll('[data-testid="nurse-row"]'); assert.equal(rows.length, 2);
+    // second nurse is off: turning on is one click, calls only that nurse
+    await act(async () => { (rows[1].querySelector('[data-testid="nurse-row-toggle"]') as HTMLElement).click(); await new Promise(r => setTimeout(r, 20)); });
+    assert.deepEqual(calls, ['signin:2:true']);
+    // first nurse is on: turning off needs a confirm
+    await act(async () => { (rows[0].querySelector('[data-testid="nurse-row-toggle"]') as HTMLElement).click(); });
+    assert.deepEqual(calls, ['signin:2:true']); assert.ok(rows[0].querySelector('[role="alertdialog"]'));
+    // permissions of the first nurse
+    await act(async () => { (rows[0].querySelector('[data-testid="nurse-row-perms"]') as HTMLElement).click(); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(calls[1], 'load:1');
+    const grantBtn = Array.from(rows[0].querySelectorAll('[data-testid="nurse-row-grants"] button')).find(x => x.textContent === 'Grant') as HTMLElement;
+    await act(async () => { grantBtn.click(); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(calls[2].startsWith('grant:1:grant:') && calls[2].endsWith(':5'));
   } finally { await act(async () => root.unmount()); }
 });

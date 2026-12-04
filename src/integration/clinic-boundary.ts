@@ -32,7 +32,8 @@ export interface ClinicBoundary {
   completeCase(id: string, role: ActorRole): void;
   resetToSeed(): void;
   // Optional: only the protected (server-backed) boundary has Doctor-defined Nurse grants.
-  staff?: { loadNurse(): Promise<StaffNurse>; loadNurses(): Promise<StaffNurses>; setNurseSignIn(enabled: boolean): Promise<StaffNurse> };
+  staff?: { loadNurse(): Promise<StaffNurse>; loadNurses(): Promise<StaffNurses>; setNurseSignIn(enabled: boolean): Promise<StaffNurse>;
+    setNurseSignInFor?(nurseId: string, enabled: boolean): Promise<StaffNurse>; loadGrantsFor?(nurseId: string): Promise<NurseDelegation>; changeGrantFor?(nurseId: string, action: 'grant' | 'revoke', capability: NurseCapability, expectedVersion: number): Promise<NurseDelegation> };
   nurseGrants?: { get(): NurseDelegation | null; failure?(): string | null; note?(): string | null; load(): Promise<void>; change(action: 'grant' | 'revoke', capability: NurseCapability): Promise<void> };
 }
 export function toClinicPatient(patient: BasicPatient): ClinicPatient {
@@ -82,7 +83,10 @@ export function createProtectedClinicBoundary(model: ConnectedPatientSession): C
       const result = await model.register(input);
       return authorized() && result?.pastHistory ? toClinicPatient(result) : null;
     },
-    staff: { loadNurse: async () => { if (!authorized()) unsupported(); return model.loadStaffNurse(); }, loadNurses: async () => { if (!authorized()) unsupported(); return model.loadStaffNurses(); }, setNurseSignIn: async enabled => { if (!authorized()) unsupported(); return model.setNurseSignIn(enabled); } },
+    staff: { loadNurse: async () => { if (!authorized()) unsupported(); return model.loadStaffNurse(); }, loadNurses: async () => { if (!authorized()) unsupported(); return model.loadStaffNurses(); }, setNurseSignIn: async enabled => { if (!authorized()) unsupported(); return model.setNurseSignIn(enabled); },
+      setNurseSignInFor: async (id, enabled) => { if (!authorized()) unsupported(); return model.setNurseSignInFor(id, enabled); },
+      loadGrantsFor: async id => { if (!authorized()) unsupported(); return model.loadGrantsFor(id); },
+      changeGrantFor: async (id, action, capability, version) => { if (!authorized()) unsupported(); return model.changeGrantFor(id, action, capability, version); } },
     nurseGrants: {
       get: () => authorized() ? model.getNurseGrants() : null,
       failure: () => authorized() ? model.getNurseGrantFailure() : null,

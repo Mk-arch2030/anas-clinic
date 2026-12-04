@@ -108,3 +108,47 @@ test('B1: Doctor lists all own nurses with the limit; query is read only, scoped
 test('B1: a Nurse session gets 403 and no query runs', async () => {
   const n = listHarness('Nurse', [{}]); assert.equal(await code(n.call()), 403); assert.equal(n.queries.length, 0);
 });
+
+// Stage B2: per-Nurse routes. The Nurse is named in the path and must belong to this Doctor.
+const N1 = '11111111-1111-4111-8111-111111111111', N2 = '22222222-2222-4222-8222-222222222222';
+function b2Harness(role) {
+  const routes = {}; const scope = { get: (u, ...a) => routes['GET ' + u] = a.at(-1), post: (u, ...a) => routes['POST ' + u] = a.at(-1) };
+  const db = { [N1]: { nurse_id: N1, mode: 'LIMITED', capabilities: [], version: 1, enabled: true }, [N2]: { nurse_id: N2, mode: 'LIMITED', capabilities: ['EXIT'], version: 5, enabled: true } };
+  const queries = [];
+  const client = { query: async (sql, p) => { queries.push({ sql, p });
+    if (/^SELECT/.test(sql)) { const r = db[p[1]]; return { rows: r && p[0] === 'd' ? [{ ...r, login_label: 'L' + r.nurse_id[0], lifecycle_state: 'ACTIVE', actor_id: r.nurse_id }] : [] }; }
+    if (/UPDATE vip_auth.delegations/.test(sql)) { const r = db[p[1]]; if (p[3] !== r.version) return { rows: [] }; r.capabilities = p[0]; r.version++; return { rows: [r] }; }
+    if (/UPDATE vip_auth.credentials/.test(sql)) { db[p[1]].enabled = p[0]; return { rows: [{ enabled: p[0] }] }; } } };
+  const actor = { role, lifecycle: 'ACTIVE', actorIdentityReference: 'd' };
+  const auth = { withAuthorized: async (_t, op, _c, work) => { authorize(actor, op, { mode: 'DOCTOR_NURSE', delegation: { nurse_id: 'd', doctor_id: 'x', mode: 'LIMITED', capabilities: [] }, grantor: { actor_role: 'DOCTOR', actor_id: 'x', lifecycle_state: 'ACTIVE' } }); return work({ actor, client }); } };
+  registerDelegationRoutes(scope, { auth, cookieToken: () => 't' });
+  return { db, queries, call: (k, nurseId, body) => routes[k]({ headers: {}, params: { nurseId }, body }) };
+}
+test('B2: grants are per Nurse; changing one Nurse never touches the other', async () => {
+  const h = b2Harness('Doctor');
+  assert.deepEqual(await h.call('POST /delegations/nurses/:nurseId/grant', N1, { capability: 'ARRIVAL', expectedVersion: 1 }), { mode: 'LIMITED', capabilities: ['ARRIVAL'], version: 2 });
+  assert.deepEqual(await h.call('GET /delegations/nurses/:nurseId', N2), { mode: 'LIMITED', capabilities: ['EXIT'], version: 5 });
+  assert.deepEqual(await h.call('POST /delegations/nurses/:nurseId/revoke', N2, { capability: 'EXIT', expectedVersion: 5 }), { mode: 'LIMITED', capabilities: [], version: 6 });
+  assert.deepEqual(h.db[N1].capabilities, ['ARRIVAL']);
+});
+test('B2: unknown Nurse is 404, bad id or stale version or extra fields are refused', async () => {
+  const h = b2Harness('Doctor');
+  assert.equal(await code(h.call('GET /delegations/nurses/:nurseId', '33333333-3333-4333-8333-333333333333')), 404);
+  assert.equal(await code(h.call('GET /delegations/nurses/:nurseId', 'x; DROP')), 400);
+  assert.equal(await code(h.call('POST /delegations/nurses/:nurseId/grant', N1, { capability: 'ARRIVAL', expectedVersion: 9 })), 409);
+  assert.equal(await code(h.call('POST /staff/nurses/:nurseId/sign-in', N1, { enabled: true, extra: 1 })), 400);
+});
+test('B2: sign-in switch changes only the named Nurse credential row; idempotent', async () => {
+  const h = b2Harness('Doctor');
+  assert.deepEqual(await h.call('POST /staff/nurses/:nurseId/sign-in', N2, { enabled: false }), { loginLabel: 'L2', lifecycle: 'ACTIVE', signInEnabled: false });
+  assert.equal(h.db[N2].enabled, false); assert.equal(h.db[N1].enabled, true);
+  const n = h.queries.length;
+  assert.equal((await h.call('POST /staff/nurses/:nurseId/sign-in', N2, { enabled: false })).signInEnabled, false);
+  assert.ok(!h.queries.slice(n).some(q => /^UPDATE/.test(q.sql)));
+});
+test('B2: a Nurse session can do none of it and no query runs', async () => {
+  const h = b2Harness('Nurse');
+  for (const [k, b] of [['GET /delegations/nurses/:nurseId'], ['POST /delegations/nurses/:nurseId/grant', { capability: 'ARRIVAL', expectedVersion: 1 }], ['POST /staff/nurses/:nurseId/sign-in', { enabled: false }]])
+    assert.equal(await code(h.call(k, N1, b)), 403);
+  assert.equal(h.queries.length, 0);
+});

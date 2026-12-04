@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type { StaffNurse, StaffNurseEntry } from '../integration/web-api-client';
 import type { ClinicBoundary } from '../integration/clinic-boundary';
 import { NurseGrantsPanel } from './NurseGrantsPanel';
+import { NURSE_CAPABILITIES, type NurseDelegation, type NurseCapability } from '../integration/web-api-client';
+import { LABELS } from './NurseGrantsPanel';
 
 // Doctor-only clinic and staff management. Stage C: layout only. The nurse account actions
 // (create, enable/disable, reset password) are shown as "coming" and call nothing.
@@ -50,16 +52,59 @@ function NurseCard({ boundary, language }: { boundary: ClinicBoundary; language:
       </div>}
       </div>
       : many.length > 1 ? <div data-testid="nurse-list">
-          <p className="text-xs opacity-70 mb-2">{ar ? `ممرضون: ${many.length} من ${limit}` : `Nurses: ${many.length} of ${limit}`}. {ar ? 'إدارة كل ممرض على حدة قريبًا.' : 'Managing each nurse separately is coming.'}</p>
-          <ul className="space-y-2">{many.map(n => <li key={n.nurseId} className="flex items-center justify-between gap-3 border rounded-lg p-2">
-            <span className="font-bold" dir="ltr">{n.loginLabel}</span>
-            <span className="text-xs px-2 py-1 rounded-full border">{n.lifecycle === 'ACTIVE' && n.signInEnabled ? (ar ? 'نشط' : 'Active') : (ar ? 'معطّل' : 'Disabled')}</span></li>)}</ul></div>
+          <p className="text-xs opacity-70 mb-2">{ar ? `ممرضون: ${many.length} من ${limit}` : `Nurses: ${many.length} of ${limit}`}.</p>
+          <ul className="space-y-2">{many.map(n => <NurseRow key={n.nurseId} boundary={boundary} language={language} entry={n} />)}</ul></div>
       : empty ? <p className="text-sm">{ar ? 'لا يوجد ممرض بعد.' : 'No nurse yet.'}</p>
       : loading ? <p className="text-sm" role="status">{ar ? 'جارٍ تحميل حساب الممرض…' : 'Loading the Nurse account…'}</p>
       : <div className="text-sm"><p>{failed ? (ar ? 'تعذر تحميل حساب الممرض.' : 'Could not load the Nurse account.') : (ar ? 'غير متصل.' : 'Not connected.')}</p>
         {failed && <button type="button" onClick={() => load()} className="mt-2 px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إعادة المحاولة' : 'Try again'}</button>}</div>}
     </div>
   );
+}
+
+
+// Stage B2: one row per Nurse when the clinic has several. Each has its own sign-in switch and its own permissions; every change is one explicit Doctor action and the server reply is what is shown.
+function NurseRow({ boundary, language, entry }: { boundary: ClinicBoundary; language: 'ar' | 'en'; entry: StaffNurseEntry }) {
+  const ar = language === 'ar'; const st = boundary.staff!;
+  const [state, setState] = useState<StaffNurse>(entry); const [busy, setBusy] = useState(false); const [confirm, setConfirm] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false); const [del, setDel] = useState<NurseDelegation | null>(null); const [gErr, setGErr] = useState<string | null>(null);
+  const active = state.lifecycle === 'ACTIVE' && state.signInEnabled;
+  const change = async (enabled: boolean) => {
+    if (!st.setNurseSignInFor || busy) return; setBusy(true); setErr(null);
+    try { setState(await st.setNurseSignInFor(entry.nurseId, enabled)); setConfirm(false); }
+    catch { setErr(ar ? 'لم يتم التغيير. أعد التحميل وحاول مرة أخرى.' : 'The change was not applied. Reload and try again.'); }
+    finally { setBusy(false); }
+  };
+  const loadGrants = async () => { setGErr(null); try { setDel(await st.loadGrantsFor!(entry.nurseId)); } catch { setDel(null); setGErr(ar ? 'تعذر تحميل الصلاحيات.' : 'Permissions could not be loaded.'); } };
+  const toggleOpen = () => { const next = !open; setOpen(next); if (next && !del) void loadGrants(); };
+  const act = async (a: 'grant' | 'revoke', c: NurseCapability) => {
+    if (!del || !st.changeGrantFor || busy) return; setBusy(true); setGErr(null);
+    try { setDel(await st.changeGrantFor(entry.nurseId, a, c, del.version)); }
+    catch { setGErr(ar ? 'لم يتم التغيير. أعد تحميل الصلاحيات وحاول مرة أخرى.' : 'The change was not applied. Reload the permissions and try again.'); void loadGrants(); }
+    finally { setBusy(false); }
+  };
+  return <li className="border rounded-lg p-2" data-testid="nurse-row">
+    <div className="flex items-center justify-between gap-3">
+      <span className="font-bold" dir="ltr">{state.loginLabel}</span>
+      <span data-testid="nurse-row-status" className="text-xs px-2 py-1 rounded-full border">{active ? (ar ? 'نشط' : 'Active') : (ar ? 'معطّل' : 'Disabled')}</span></div>
+    {state.lifecycle === 'ACTIVE' && st.setNurseSignInFor && <div className="mt-2 text-sm flex flex-wrap gap-2">
+      {state.signInEnabled && confirm
+        ? <div role="alertdialog"><p className="mb-2">{ar ? 'إيقاف دخول هذا الممرض؟ لن يقدر يدخل أو يكمل شغله لحد ما تشغله تاني. صلاحياته المحفوظة ما بتتغيرش.' : 'Turn off this Nurse\'s sign-in? They cannot sign in or keep working until you turn it back on. Saved permissions are unchanged.'}</p>
+          <div className="flex gap-2"><button type="button" disabled={busy} onClick={() => change(false)} className="px-3 py-1 rounded-lg theme-action-destructive disabled:opacity-50">{ar ? 'تأكيد الإيقاف' : 'Confirm turn off'}</button>
+            <button type="button" disabled={busy} onClick={() => setConfirm(false)} className="px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إلغاء' : 'Cancel'}</button></div></div>
+        : <button type="button" disabled={busy} data-testid="nurse-row-toggle" onClick={() => state.signInEnabled ? setConfirm(true) : change(true)}
+            className={`px-3 py-1 rounded-lg disabled:opacity-50 ${state.signInEnabled ? 'theme-action-secondary' : 'theme-action-primary'}`}>{state.signInEnabled ? (ar ? 'إيقاف الدخول' : 'Turn off sign-in') : (ar ? 'تشغيل الدخول' : 'Turn on sign-in')}</button>}
+      {st.loadGrantsFor && <button type="button" data-testid="nurse-row-perms" aria-expanded={open} onClick={toggleOpen} className="px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'الصلاحيات' : 'Permissions'}</button>}
+    </div>}
+    {err && <p role="alert" className="mt-2 text-sm">{err}</p>}
+    {open && <div className="mt-2 text-sm" data-testid="nurse-row-grants">
+      {del ? (del.mode !== 'LIMITED' ? <p>{ar ? 'نمط التفويض غير قابل للتعديل هنا.' : 'This delegation mode cannot be edited here.'}</p>
+        : <ul className="space-y-2">{NURSE_CAPABILITIES.map(c => { const on = del.capabilities.includes(c); return <li key={c} className="flex items-center justify-between gap-3"><span>{LABELS[c][language]}</span>
+            <button type="button" disabled={busy} aria-pressed={on} onClick={() => act(on ? 'revoke' : 'grant', c)} className={`px-3 py-1 rounded-lg disabled:opacity-50 ${on ? 'theme-action-secondary' : 'theme-action-primary'}`}>{on ? (ar ? 'سحب' : 'Revoke') : (ar ? 'منح' : 'Grant')}</button></li>; })}</ul>)
+        : !gErr ? <p role="status">{ar ? 'جارٍ تحميل الصلاحيات…' : 'Loading permissions…'}</p> : null}
+      {gErr && <p role="alert">{gErr}</p>}
+    </div>}
+  </li>;
 }
 
 export function StaffManagement({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {

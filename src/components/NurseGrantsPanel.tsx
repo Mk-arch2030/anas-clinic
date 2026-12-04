@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ClinicBoundary } from '../integration/clinic-boundary';
 import { NURSE_CAPABILITIES, type NurseCapability } from '../integration/web-api-client';
 
-const LABELS: Record<NurseCapability, { ar: string; en: string }> = {
+export const LABELS: Record<NurseCapability, { ar: string; en: string }> = {
   ARRIVAL: { ar: 'تسجيل وصول المريض', en: 'Record patient arrival' },
   PATIENT_DATA_RECORDING: { ar: 'تسجيل بيانات المريض', en: 'Record patient data' },
   EXIT: { ar: 'تسجيل خروج المريض', en: 'Record patient exit' },

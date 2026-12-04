@@ -94,6 +94,21 @@ export class ConnectedPatientSession {
     try { return await this.api.setNurseSignIn(enabled, session.csrf); }
     catch (e) { throw new Error('The change was not applied. Reload the Nurse account and try again.'); }
   }
+  // Stage B2: per-Nurse sign-in switch and permissions. Nothing is cached here; the server reply is what the screen shows.
+  async setNurseSignInFor(nurseId: string, enabled: boolean): Promise<StaffNurse> {
+    const session = this.doctor(); if (!this.api.setNurseSignInFor) throw new Error('Not connected.');
+    try { return await this.api.setNurseSignInFor(nurseId, enabled, session.csrf); }
+    catch (e) { throw new Error('The change was not applied. Reload the Nurse account and try again.'); }
+  }
+  async loadGrantsFor(nurseId: string): Promise<NurseDelegation> {
+    this.doctor(); if (!this.api.nurseDelegationFor) throw new Error('Not connected.');
+    return this.api.nurseDelegationFor(nurseId);
+  }
+  async changeGrantFor(nurseId: string, action: 'grant' | 'revoke', capability: NurseCapability, expectedVersion: number): Promise<NurseDelegation> {
+    const session = this.doctor(); if (!this.api.changeNurseGrantFor) throw new Error('Nurse grants are not available.');
+    try { return await this.api.changeNurseGrantFor(nurseId, action, capability, expectedVersion, session.csrf); }
+    catch (e) { throw new Error('The change was not applied. Reload the grants and try again.'); }
+  }
   async loadNurseGrants() {
     const session = this.doctor(); if (!this.api.nurseDelegation) throw new Error('Not connected.');
     this.grantFailure = null;
