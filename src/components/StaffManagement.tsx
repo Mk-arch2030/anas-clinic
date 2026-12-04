@@ -107,6 +107,41 @@ function NurseRow({ boundary, language, entry }: { boundary: ClinicBoundary; lan
   </li>;
 }
 
+// Stage B3: add a Nurse. The Doctor types the login label; the server makes the password and returns it once. It lives only in this component's state until "Done".
+function AddNurse({ boundary, language, onAdded }: { boundary: ClinicBoundary; language: 'ar' | 'en'; onAdded: () => void }) {
+  const ar = language === 'ar'; const st = boundary.staff;
+  const [count, setCount] = useState<number | null>(null); const [limit, setLimit] = useState<number | null>(null);
+  const [open, setOpen] = useState(false); const [label, setLabel] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ loginLabel: string; password: string } | null>(null);
+  const refresh = () => { st?.loadNurses().then(r => { setCount(r.nurses.length); setLimit(r.limit); }, () => { setCount(null); }); };
+  useEffect(() => { refresh(); }, [boundary]);
+  const valid = /^[A-Za-z0-9/_-]{3,64}$/.test(label);
+  const submit = async () => {
+    if (!st?.createNurse || busy || !valid) return; setBusy(true); setErr(null);
+    try { const r = await st.createNurse(label); setCreated({ loginLabel: r.loginLabel, password: r.password }); setLabel(''); setOpen(false); refresh(); onAdded(); }
+    catch (e: any) { setErr(e?.message === 'conflict' ? (ar ? 'الاسم مستخدم بالفعل أو وصلت للحد الأقصى للممرضين.' : 'That login name is taken, or the nurse limit is reached.') : (ar ? 'لم تتم إضافة الممرض.' : 'The Nurse was not added.')); }
+    finally { setBusy(false); }
+  };
+  const full = count !== null && limit !== null && count >= limit;
+  const enabled = !!st?.createNurse && count !== null && !full;
+  return <div>
+    <button type="button" data-testid="add-nurse" disabled={!enabled || busy} onClick={() => { setOpen(o => !o); setErr(null); }}
+      className={`px-3 py-1 rounded-lg theme-action-secondary text-sm ${enabled ? '' : 'opacity-40 cursor-not-allowed'}`}>{ar ? 'إضافة ممرض' : 'Add nurse'}{full ? (ar ? ' · وصلت للحد الأقصى' : ' · limit reached') : ''}</button>
+    {open && <div className="mt-2 text-sm" data-testid="add-nurse-form">
+      <label className="block mb-1">{ar ? 'اسم دخول الممرض (حروف إنجليزية وأرقام و _ - /، من 3 لـ 64)' : 'Nurse login name (letters, digits, _ - /, 3 to 64)'}
+        <input dir="ltr" value={label} onChange={e => setLabel(e.target.value)} maxLength={64} data-testid="add-nurse-label" className="block border rounded-lg px-2 py-1 mt-1 w-full" /></label>
+      <p className="opacity-70 mb-2">{ar ? 'السيرفر هيولّد كلمة السر ويعرضها مرة واحدة بس.' : 'The server makes the password and shows it once.'}</p>
+      <div className="flex gap-2"><button type="button" disabled={!valid || busy} data-testid="add-nurse-submit" onClick={submit} className="px-3 py-1 rounded-lg theme-action-primary disabled:opacity-50">{ar ? 'إضافة' : 'Add'}</button>
+        <button type="button" disabled={busy} onClick={() => setOpen(false)} className="px-3 py-1 rounded-lg theme-action-secondary">{ar ? 'إلغاء' : 'Cancel'}</button></div>
+    </div>}
+    {err && <p role="alert" className="mt-2 text-sm">{err}</p>}
+    {created && <div role="alertdialog" data-testid="nurse-password-once" className="mt-2 text-sm border rounded-lg p-2">
+      <p className="font-bold mb-1">{ar ? 'اتضاف الممرض. كلمة السر هتظهر مرة واحدة بس، اكتبها دلوقتي:' : 'Nurse added. The password is shown only once. Write it down now:'}</p>
+      <p dir="ltr">{created.loginLabel} / <span className="font-mono select-all" data-testid="nurse-password">{created.password}</span></p>
+      <button type="button" onClick={() => setCreated(null)} data-testid="nurse-password-done" className="mt-2 px-3 py-1 rounded-lg theme-action-primary">{ar ? 'تم، كتبتها' : 'Done, I wrote it down'}</button></div>}
+  </div>;
+}
+
 export function StaffManagement({ boundary, language }: { boundary: ClinicBoundary; language: 'ar' | 'en' }) {
   const ar = language === 'ar';
   const tr = (a: string, e: string) => ar ? a : e;
@@ -118,6 +153,7 @@ export function StaffManagement({ boundary, language }: { boundary: ClinicBounda
     tr('إلغاء الزيارة وتصحيح الكشف المعتمد', 'Visit cancellation and approved-exam correction'),
   ];
   const soon = tr('قريبًا', 'Coming soon');
+  const [reloadKey, setReloadKey] = useState(0);
   return (
     <div dir={ar ? 'rtl' : 'ltr'} data-testid="staff-management">
       <section className="m-4 rounded-xl border p-4" aria-label={tr('إدارة العيادة والطاقم', 'Clinic and staff management')}>
@@ -131,10 +167,10 @@ export function StaffManagement({ boundary, language }: { boundary: ClinicBounda
       <section className="m-4 rounded-xl border p-4" aria-label={tr('طاقم التمريض', 'Nursing staff')}>
         <div className="flex items-center justify-between gap-3 mb-2">
           <h3 className="font-bold">{tr('طاقم التمريض', 'Nursing staff')}</h3>
-          <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary text-sm opacity-40 cursor-not-allowed">{tr('إضافة ممرض', 'Add nurse')} · {soon}</button>
+          <AddNurse boundary={boundary} language={language} onAdded={() => setReloadKey(k => k + 1)} />
         </div>
-        <NurseCard boundary={boundary} language={language} />
-        <p className="text-sm opacity-70 mb-3">{tr('إنشاء حساب الممرض، تشغيله وإيقافه، وإعادة كلمة السر ستظهر هنا. الطبيب يرى كلمة السر مرة واحدة عند الإنشاء.', 'Creating the Nurse account, enabling or disabling it and resetting the password will appear here. The Doctor sees the password once, when it is created.')}</p>
+        <NurseCard key={reloadKey} boundary={boundary} language={language} />
+        <p className="text-sm opacity-70 mb-3">{tr('إعادة كلمة السر ستظهر هنا. الطبيب يرى كلمة السر مرة واحدة عند الإنشاء.', 'Resetting the password will appear here. The Doctor sees the password once, when it is created.')}</p>
         <div className="flex flex-wrap gap-2 text-sm">
           <button type="button" disabled className="px-3 py-1 rounded-lg theme-action-secondary opacity-40 cursor-not-allowed">{tr('إعادة كلمة السر', 'Reset password')} · {soon}</button>
         </div>

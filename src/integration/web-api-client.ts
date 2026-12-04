@@ -41,6 +41,13 @@ export function parseStaffNurse(value: unknown): StaffNurse {
       !['ACTIVE','DEACTIVATED'].includes(String(row.lifecycle)) || typeof row.signInEnabled !== 'boolean') throw new Error('Invalid response');
   return Object.freeze({ loginLabel: row.loginLabel, lifecycle: row.lifecycle as 'ACTIVE' | 'DEACTIVATED', signInEnabled: row.signInEnabled });
 }
+export interface CreatedNurse extends StaffNurseEntry { readonly password: string }
+export function parseCreatedNurse(value: unknown): CreatedNurse {
+  const e = record(value);
+  if (Object.keys(e).length !== 5 || typeof e.nurseId !== 'string' || !/^[0-9a-f-]{36}$/i.test(e.nurseId) || typeof e.loginLabel !== 'string' || !/^[A-Z0-9/_-]{3,64}$/.test(e.loginLabel) ||
+      e.lifecycle !== 'ACTIVE' || typeof e.signInEnabled !== 'boolean' || typeof e.password !== 'string' || e.password.length < 6 || e.password.length > 128) throw new Error('Invalid response');
+  return Object.freeze({ nurseId: e.nurseId, loginLabel: e.loginLabel, lifecycle: 'ACTIVE', signInEnabled: e.signInEnabled, password: e.password });
+}
 const NURSE_ID = /^[0-9a-f-]{36}$/i;
 export interface StaffNurseEntry extends StaffNurse { readonly nurseId: string }
 export interface StaffNurses { readonly nurses: readonly StaffNurseEntry[]; readonly limit: number }
@@ -67,6 +74,7 @@ export interface WebApi {
   staffNurse?(signal?: AbortSignal): Promise<StaffNurse>;
   staffNurses?(signal?: AbortSignal): Promise<StaffNurses>;
   setNurseSignIn?(enabled: boolean, csrf: string, signal?: AbortSignal): Promise<StaffNurse>;
+  createNurse?(loginLabel: string, csrf: string, signal?: AbortSignal): Promise<CreatedNurse>;
   setNurseSignInFor?(nurseId: string, enabled: boolean, csrf: string, signal?: AbortSignal): Promise<StaffNurse>;
   nurseDelegationFor?(nurseId: string, signal?: AbortSignal): Promise<NurseDelegation>;
   changeNurseGrantFor?(nurseId: string, action: 'grant' | 'revoke', capability: NurseCapability, expectedVersion: number, csrf: string, signal?: AbortSignal): Promise<NurseDelegation>;
@@ -155,6 +163,10 @@ export function createWebApi({ origin, fetcher = globalThis.fetch }: { origin: s
     changeNurseGrant(action, capability, expectedVersion, csrf, signal) {
       if (!['grant','revoke'].includes(action) || !(NURSE_CAPABILITIES as readonly string[]).includes(capability) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return Promise.reject(new ApiFailure(400,'invalid'));
       return parsed(request('/delegations/nurse/'+action,'POST',200,{ capability, expectedVersion },csrf,signal),parseDelegation);
+    },
+    createNurse(loginLabel, csrf, signal) {
+      if (typeof loginLabel !== 'string' || !/^[A-Za-z0-9/_-]{3,64}$/.test(loginLabel)) return Promise.reject(new ApiFailure(400,'invalid'));
+      return parsed(request('/staff/nurses','POST',200,{ loginLabel },csrf,signal),parseCreatedNurse);
     },
     setNurseSignInFor(nurseId, enabled, csrf, signal) {
       if (!NURSE_ID.test(nurseId) || typeof enabled !== 'boolean') return Promise.reject(new ApiFailure(400,'invalid'));

@@ -1,5 +1,5 @@
 import { SessionCoordinator, type SessionView } from './session-coordinator';
-import { ApiFailure, type FailureKind, type ServerClinicDay, type NurseDelegation, type NurseCapability, type StaffNurse, type StaffNurses, type WebApi } from './web-api-client';
+import { ApiFailure, type FailureKind, type ServerClinicDay, type NurseDelegation, type NurseCapability, type StaffNurse, type StaffNurses, type CreatedNurse, type WebApi } from './web-api-client';
 import type { Registration } from './basic-patient';
 import type { RegistrationJournal } from './registration-uncertainty';
 
@@ -95,6 +95,12 @@ export class ConnectedPatientSession {
     catch (e) { throw new Error('The change was not applied. Reload the Nurse account and try again.'); }
   }
   // Stage B2: per-Nurse sign-in switch and permissions. Nothing is cached here; the server reply is what the screen shows.
+  // Stage B3: add a Nurse. The one-time password is returned to the caller and never kept in the model.
+  async createNurse(loginLabel: string): Promise<CreatedNurse> {
+    const session = this.doctor(); if (!this.api.createNurse) throw new Error('Not connected.');
+    try { return await this.api.createNurse(loginLabel, session.csrf); }
+    catch (e) { throw new Error(e instanceof ApiFailure && e.kind === 'conflict' ? 'conflict' : 'The Nurse was not added.'); }
+  }
   async setNurseSignInFor(nurseId: string, enabled: boolean): Promise<StaffNurse> {
     const session = this.doctor(); if (!this.api.setNurseSignInFor) throw new Error('Not connected.');
     try { return await this.api.setNurseSignInFor(nurseId, enabled, session.csrf); }

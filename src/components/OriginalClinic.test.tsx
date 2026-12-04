@@ -760,7 +760,7 @@ test('A1: staff tab shows the Nurse card with label and status, and a retry butt
     const retry = [...document.querySelectorAll('[data-testid="nurse-card"] button')].find(b => b.textContent!.includes('إعادة المحاولة'));
     assert.ok(retry, 'retry button');
     await act(async () => { retry!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); });
-    assert.equal(calls, 2, 'retry asks again');
+    assert.equal(calls, 3, 'retry asks again (the Add nurse button also reads the list once on load)');
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -832,5 +832,30 @@ test('B2: each nurse row has its own switch (confirm to disable) and its own per
     const grantBtn = Array.from(rows[0].querySelectorAll('[data-testid="nurse-row-grants"] button')).find(x => x.textContent === 'Grant') as HTMLElement;
     await act(async () => { grantBtn.click(); await new Promise(r => setTimeout(r, 20)); });
     assert.ok(calls[2].startsWith('grant:1:grant:') && calls[2].endsWith(':5'));
+  } finally { await act(async () => root.unmount()); }
+});
+
+test('B3: Add nurse form calls the boundary once, shows the password once, then clears it; disabled at the limit', async () => {
+  const { StaffManagement } = await import('./StaffManagement');
+  const calls: string[] = [];
+  const one = [{ nurseId: '11111111-1111-4111-8111-111111111111', loginLabel: 'MR_ROBY', lifecycle: 'ACTIVE', signInEnabled: true }];
+  const mk = (nurses: any[]): any => ({ staff: { loadNurses: async () => ({ nurses, limit: 2 }), setNurseSignIn: async () => { throw new Error('no'); },
+    createNurse: async (l: string) => { calls.push(l); return { nurseId: '22222222-2222-4222-8222-222222222222', loginLabel: l.toUpperCase(), lifecycle: 'ACTIVE', signInEnabled: true, password: 'Abcdefgh234567' }; } },
+    nurseGrants: { get: () => null, load: async () => {}, change: async () => {} } });
+  const root = createRoot(document.getElementById('root')!);
+  try {
+    await act(async () => { root.render(<StaffManagement boundary={mk(one)} language="en" />); await new Promise(r => setTimeout(r, 20)); });
+    const add = document.querySelector('[data-testid="add-nurse"]') as HTMLButtonElement; assert.equal(add.disabled, false);
+    await act(async () => { add.click(); });
+    const input = document.querySelector('[data-testid="add-nurse-label"]') as HTMLInputElement;
+    const submit = document.querySelector('[data-testid="add-nurse-submit"]') as HTMLButtonElement; assert.equal(submit.disabled, true);
+    await act(async () => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!; set.call(input, 'ms_nour'); input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+    await act(async () => { (document.querySelector('[data-testid="add-nurse-submit"]') as HTMLButtonElement).click(); await new Promise(r => setTimeout(r, 30)); });
+    assert.deepEqual(calls, ['ms_nour']);
+    assert.equal(document.querySelector('[data-testid="nurse-password"]')!.textContent, 'Abcdefgh234567');
+    await act(async () => { (document.querySelector('[data-testid="nurse-password-done"]') as HTMLElement).click(); });
+    assert.equal(document.querySelector('[data-testid="nurse-password"]'), null); assert.ok(!document.body.textContent!.includes('Abcdefgh234567'));
+    await act(async () => { root.render(<StaffManagement key="full" boundary={mk([...one, { ...one[0], nurseId: '33333333-3333-4333-8333-333333333333', loginLabel: 'X_ONE' }])} language="en" />); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal((document.querySelector('[data-testid="add-nurse"]') as HTMLButtonElement).disabled, true);
   } finally { await act(async () => root.unmount()); }
 });

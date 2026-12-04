@@ -6,6 +6,8 @@
 // revoking does not end the Nurse's session. Mode must be LIMITED; a FULL delegation is never edited here.
 const { AuthError } = require('../auth/errors');
 const { CAPABILITIES } = require('../auth/authorization');
+const { randomInt } = require('node:crypto');
+const { createVerifier } = require('../auth/password-verifier');
 
 // Stage B: how many Nurse accounts this clinic may have. One constant; the 'add nurse' step (B3) will enforce it too.
 const MAX_NURSES = 2;
@@ -27,7 +29,10 @@ async function delegationOf(client, doctorId, nurseId, lock) {
   return rows[0];
 }
 const view = r => ({ mode: r.mode, capabilities: [...r.capabilities].sort(), version: r.version });
-function registerDelegationRoutes(scope, { auth, cookieToken }) {
+// Stage B3: password the server generates for a new Nurse. No look-alike characters (0/O, 1/l/I), 14 characters. Shown to the Doctor once; only the scrypt verifier is stored.
+const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+function generatePassword() { let out = ''; for (let i = 0; i < 14; i++) out += PASSWORD_ALPHABET[randomInt(PASSWORD_ALPHABET.length)]; return out; }
+function registerDelegationRoutes(scope, { auth, cookieToken, verifier = createVerifier, makePassword = generatePassword }) {
   const token = r => cookieToken(r.headers.cookie), csrf = r => r.headers['x-csrf-token'];
   scope.get('/delegations/nurse', async request => auth.withAuthorized(token(request), 'DELEGATION_READ', undefined,
     async ({ actor, client }) => view(await ownDelegation(client, actor.actorIdentityReference, false))));
@@ -42,6 +47,26 @@ function registerDelegationRoutes(scope, { auth, cookieToken }) {
     const rows = (await client.query(`SELECT d.nurse_id, c.login_label, a.lifecycle_state, c.enabled FROM vip_auth.delegations d JOIN public.actors a ON a.actor_id = d.nurse_id JOIN vip_auth.credentials c ON c.actor_id = d.nurse_id WHERE d.doctor_id = $1 ORDER BY c.login_label`, [actor.actorIdentityReference])).rows;
     return { nurses: rows.map(r => ({ nurseId: String(r.nurse_id), loginLabel: String(r.login_label), lifecycle: r.lifecycle_state, signInEnabled: r.enabled === true })), limit: MAX_NURSES };
   }));
+  // Stage B3: the Doctor adds a Nurse. The only route that writes to actors, credentials and delegations together, in the one auth transaction (all or nothing).
+  // The server generates the password and returns it once in this reply; nothing but the scrypt verifier is stored or logged. New delegation: LIMITED, no capabilities.
+  scope.post('/staff/nurses', { bodyLimit: 256 }, async request => {
+    const body = request.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.loginLabel !== 'string' || !/^[A-Za-z0-9/_-]{3,64}$/.test(body.loginLabel)) throw new AuthError(400);
+    const loginLabel = body.loginLabel.toUpperCase();
+    const password = makePassword(); const verifierText = await verifier(password);
+    return auth.withAuthorized(token(request), 'STAFF_NURSE_CREATE', csrf(request), async ({ actor, client }) => {
+      const doctorId = actor.actorIdentityReference;
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['staff-nurses:' + doctorId]);
+      const count = (await client.query('SELECT count(*)::int AS n FROM vip_auth.delegations WHERE doctor_id = $1', [doctorId])).rows[0].n;
+      if (count >= MAX_NURSES) throw new AuthError(409);
+      const taken = (await client.query('SELECT 1 FROM vip_auth.credentials WHERE login_label = $1', [loginLabel])).rows;
+      if (taken.length) throw new AuthError(409);
+      const nurseId = (await client.query("INSERT INTO public.actors(actor_role, lifecycle_state) VALUES ('NURSE','ACTIVE') RETURNING actor_id")).rows[0].actor_id;
+      await client.query('INSERT INTO vip_auth.credentials(actor_id, login_label, verifier, version, enabled) VALUES ($1,$2,$3,1,true)', [nurseId, loginLabel, verifierText]);
+      await client.query("INSERT INTO vip_auth.delegations(nurse_id, doctor_id, mode, capabilities, version) VALUES ($1,$2,'LIMITED',ARRAY[]::text[],1)", [nurseId, doctorId]);
+      return { nurseId: String(nurseId), loginLabel, lifecycle: 'ACTIVE', signInEnabled: true, password };
+    });
+  });
   // Stage A2: the Doctor turns the Nurse's sign-in on or off. Only credentials.enabled changes (nothing else, no password data, no actor state).
   // While off, every Nurse request fails 401 at session validation, including sessions already open; turning it back on restores them.
   scope.post('/staff/nurse/sign-in', { bodyLimit: 128 }, async request => {
