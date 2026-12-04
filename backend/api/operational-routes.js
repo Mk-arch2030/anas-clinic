@@ -4,6 +4,7 @@
 // and today's pending arrivals (patient name, CPN, grade, the patient's own words). No age, phone, profession, history,
 // allergies, medications, visits, prescriptions or other days. Every route needs an OPEN Clinic Day.
 const { AuthError } = require('../auth/errors');
+const { CAPABILITIES } = require('../auth/authorization');
 const { requireUuid } = require('../persistence/clinical-foundation');
 const { ClinicalReadRepository } = require('../persistence/clinical-read-repository');
 const { ArrivalRepository } = require('../persistence/arrival-repository');
@@ -28,6 +29,14 @@ function registerOperationalRoutes(scope, { auth, cookieToken }) {
       .map(c => ({ caseId: c.case_id, title: c.problem_summary, openedAt: new Date(c.created_at).toISOString() })) };
   });
   read('/operational/arrivals/pending', async client => ({ arrivals: (await new ArrivalRepository(client).pending()).map(r => ({ arrivalId: r.arrival_id, patientId: r.patient_id,
-    patientName: r.patient_name, patientNumber: r.clinic_patient_number, arrivalCondition: r.arrival_condition, patientWords: r.patient_words })) }));
+    patientName: r.patient_name, patientNumber: r.clinic_patient_number, arrivalCondition: r.arrival_condition, patientWords: r.patient_words,
+    recordedAt: new Date(r.recorded_at).toISOString() })) }));
+  // Stage C1: the signed-in actor's own capabilities, so the counter can hide what is not delegated. Read only, no Clinic Day needed, only the actor's OWN row.
+  scope.get('/me/capabilities', async request => auth.withAuthorized(cookieToken(request.headers.cookie), 'SELF_CAPABILITIES_READ', undefined, async ({ actor, client }) => {
+    if (actor.role === 'Doctor') return { role: 'Doctor', capabilities: [...CAPABILITIES] };
+    const row = (await client.query('SELECT capabilities FROM vip_auth.delegations WHERE nurse_id = $1', [actor.actorIdentityReference])).rows[0];
+    const list = row && Array.isArray(row.capabilities) ? row.capabilities.filter(c => CAPABILITIES.includes(c)) : [];
+    return { role: 'Nurse', capabilities: [...new Set(list)].sort() };
+  }));
 }
 module.exports = { registerOperationalRoutes };

@@ -7,6 +7,8 @@ const CAPABILITIES = Object.freeze(['ARRIVAL', 'PATIENT_DATA_RECORDING', 'EXIT',
 // Every Nurse capability is explicit-only (Hamo, WhatsApp 2:44 PM: the Nurse's limits are what the Doctor determines, no automatic permissions; 3:47 PM: stays until withdrawn;
 // 4:08 PM: arrival and visit start each need their own delegation). FULL mode therefore implies nothing by itself: the Doctor-selected capabilities are the only Nurse authority.
 const EXPLICIT_ONLY = Object.freeze([...CAPABILITIES]);
+// Read of one's OWN delegation only (any active signed-in actor). Grants nothing; the server still checks every real operation.
+const SELF_OPERATIONS = Object.freeze(['SELF_CAPABILITIES_READ']);
 const PATIENT_OPERATIONS = Object.freeze(['PATIENT_REGISTER', 'PATIENT_RETRIEVE']);
 // Doctor-only by the user's decision: never in CAPABILITIES, so no Nurse delegation can reach them.
 const DOCTOR_ONLY_OPERATIONS = Object.freeze(['CLINIC_DAY_READ', 'CLINIC_DAY_OPEN', 'CLINIC_DAY_CLOSE', 'VISIT_CANCEL', 'PATIENT_PERSONAL_EDIT_HISTORY_READ', 'DELEGATION_READ', 'STAFF_READ', 'STAFF_NURSE_SIGNIN', 'STAFF_NURSE_CREATE', 'DELEGATION_GRANT', 'DELEGATION_REVOKE', 'CASE_LIST_READ', 'ARRIVAL_PENDING_READ', 'ENCOUNTER_START', 'CONSULTATION_SAVE', 'CONSULTATION_REVISE', 'CONSULTATION_READ', 'PRESCRIPTION_SAVE_DRAFT', 'PRESCRIPTION_AUTHORIZE', 'PRESCRIPTION_NEW_VERSION', 'PRESCRIPTION_READ']);
@@ -18,9 +20,10 @@ function resolveActor(row) {
 }
 
 function authorize(actor, operation, context) {
-  if (![...CAPABILITIES, ...PATIENT_OPERATIONS, ...DOCTOR_ONLY_OPERATIONS, 'CASE_CREATE', 'CASE_RECEIPT_READ'].includes(operation)) throw new AuthError(403);
+  if (![...CAPABILITIES, ...PATIENT_OPERATIONS, ...SELF_OPERATIONS, ...DOCTOR_ONLY_OPERATIONS, 'CASE_CREATE', 'CASE_RECEIPT_READ'].includes(operation)) throw new AuthError(403);
   if (actor.lifecycle !== 'ACTIVE') throw new AuthError(401);
   if (!['DOCTOR_ONLY', 'DOCTOR_NURSE'].includes(context?.mode)) throw new AuthError(403);
+  if (SELF_OPERATIONS.includes(operation)) return;
   if (actor.role === 'Doctor') return;
   const d = context?.delegation;
   if (actor.role !== 'Nurse' || !CAPABILITIES.includes(operation) || context?.mode !== 'DOCTOR_NURSE' ||

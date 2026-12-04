@@ -67,7 +67,7 @@ test('DOM only: Nurse surface only calls operational and arrival/visit paths, sh
   const text=document.body.textContent!;
   assert.ok(!/diagnos(is|e)\b.*:|medication|prescription|history:/i.test(text.replace(/No diagnosis, treatment or medical history\./,'')));
   assert.ok(!text.includes('secret'));assert.ok(document.querySelector('[role="alert"]')===null||!document.querySelector('[role="alert"]')!.textContent!.includes('secret'));
-  assert.ok(urls.every(x=>/\/operational\/|\/arrivals$|\/visits\/start$|\/visits\/exitable$|\/patients\/[0-9a-f-]{36}\/personal-fields$/.test(x)),urls.join('|'));
+  assert.ok(urls.every(x=>/\/operational\/|\/arrivals$|\/visits\/start$|\/visits\/exitable$|\/me\/capabilities$|\/me\/capabilities$|\/patients\/[0-9a-f-]{36}\/personal-fields$/.test(x)),urls.join('|'));
   assert.ok(urls.includes('POST /arrivals'),urls.join('|'));assert.ok(!urls.some(x=>x.includes('/clinical/')));
  }finally{await act(async()=>root.unmount());globalThis.fetch=previous;}
 });
@@ -322,4 +322,71 @@ test('DOM only: Nurse exit list shows only name and CPN, exits once with operati
   await act(async()=>root2.render(<NurseWorkSurface view={{session:{role:'Nurse',csrf:CSRF}} as any} onSignOut={()=>{}} language="en"/>));await act(async()=>{});
   assert.equal(document.querySelector('section[aria-label="Patient exit"]'),null);
  }finally{await act(async()=>root2.unmount());globalThis.fetch=previous;}
+});
+
+// Stage C1: the counter follows the nurse's own grants. Hiding is a convenience; with unreadable grants nothing is hidden.
+async function mountCounter(caps:string[]|'unreadable',opts:{pending?:any[];exitable?:any[]|'403'}={}){
+ const previous=globalThis.fetch;const pend=opts.pending??[{arrivalId:U(6),patientId:U(2),patientName:'Synthetic',patientNumber:'CPN-7',arrivalCondition:'Moderately Unwell',patientWords:'cough',recordedAt:new Date(Date.now()-7*60000).toISOString()}];
+ globalThis.fetch=async(url,o)=>{const u=String(url);
+  if(u==='/me/capabilities')return caps==='unreadable'?new Response('x',{status:500}):json({role:'Nurse',capabilities:caps});
+  if(u==='/operational/arrivals/pending')return json({arrivals:pend});
+  if(u==='/visits/exitable')return opts.exitable==='403'||(caps!=='unreadable'&&!caps.includes('EXIT'))?new Response('{}',{status:403,headers:{'Content-Type':'application/json'}}):json({visits:opts.exitable??[{visitId:U(4),patientName:'Exit Person',patientNumber:'CPN-9'}]});
+  if(u.endsWith('/cases'))return json({cases:[{caseId:U(3),title:'Synthetic case',openedAt:'2026-11-25T10:00:00Z'}]});
+  if(u.includes('/personal-fields'))return new Response('x',{status:500});
+  return new Response('x',{status:500});};
+ const root=createRoot(document.getElementById('root')!);
+ await act(async()=>root.render(<NurseWorkSurface view={{session:{role:'Nurse',csrf:CSRF}} as any} onSignOut={()=>{}} language="en"/>));await act(async()=>{});await act(async()=>{});
+ return {close:async()=>{await act(async()=>root.unmount());globalThis.fetch=previous;}};
+}
+const ALL=['ARRIVAL','PATIENT_DATA_RECORDING','EXIT','DOCTOR_NOTIFICATION','VISIT_START','OPERATIONAL_VIEW','PATIENT_PERSONAL_EDIT'];
+test('C1: fully delegated nurse sees waiting and ready-to-exit numbers, tabs, arrival cards with wait minutes and severity',async()=>{
+ const h=await mountCounter(ALL);try{
+  assert.equal(document.querySelector('[data-testid="tile-waiting"]')!.textContent!.startsWith('1'),true);
+  assert.ok(document.querySelector('[data-testid="tile-exit"]')!.textContent!.startsWith('1'));
+  assert.ok(document.querySelector('[data-testid="tab-exit"]'));
+  const card=document.querySelector('[data-testid="arrival-card"]')!;assert.ok(/7 min wait/.test(card.textContent!)&&card.textContent!.includes('Moderately Unwell'));
+  await act(async()=>(card as HTMLElement).click());
+  assert.ok(document.querySelector('[data-testid="patient-sheet"]'));assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Record arrival only'));
+  assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Start visit'));
+ }finally{await h.close();}
+});
+test('C1: with only the base view grant: no arrival form, no start button, no exit tab or number, read-only notes shown',async()=>{
+ const h=await mountCounter(['OPERATIONAL_VIEW']);try{
+  assert.equal(document.querySelector('[data-testid="tab-exit"]'),null);assert.equal(document.querySelector('[data-testid="tile-exit"]'),null);
+  await act(async()=>(document.querySelector('[data-testid="arrival-card"]') as HTMLElement).click());
+  assert.ok(![...document.querySelectorAll('button')].some(b=>b.textContent==='Record arrival only'||b.textContent==='Start visit'));
+  assert.ok(document.querySelector('[data-testid="arrival-not-delegated"]'));assert.ok(document.querySelector('[data-testid="start-not-delegated"]'));
+  assert.equal(document.querySelector('[data-testid="panel-exit"]'),null);
+ }finally{await h.close();}
+});
+test('C1: only one of arrival or patient-data grants keeps the arrival form hidden; start follows its own grant',async()=>{
+ const h=await mountCounter(['OPERATIONAL_VIEW','ARRIVAL','VISIT_START']);try{
+  await act(async()=>(document.querySelector('[data-testid="arrival-card"]') as HTMLElement).click());
+  assert.ok(document.querySelector('[data-testid="arrival-not-delegated"]'));assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Start visit'));
+ }finally{await h.close();}
+});
+test('C1: without the view grant the counter is an empty "not delegated" page; with unreadable grants nothing is hidden',async()=>{
+ let h=await mountCounter(['ARRIVAL','PATIENT_DATA_RECORDING','EXIT']);try{
+  assert.ok(document.querySelector('[data-testid="no-view"]'));assert.equal(document.querySelector('[data-testid="counter-strip"]'),null);assert.equal(document.querySelector('input'),null);
+ }finally{await h.close();}
+ h=await mountCounter('unreadable');try{
+  assert.equal(document.querySelector('[data-testid="no-view"]'),null);assert.ok(document.querySelector('[data-testid="tab-exit"]'));
+  await act(async()=>(document.querySelector('[data-testid="arrival-card"]') as HTMLElement).click());
+  assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Record arrival only'));
+ }finally{await h.close();}
+});
+test('C1: "Me" lists the seven grants as delegated or not delegated',async()=>{
+ const h=await mountCounter(['OPERATIONAL_VIEW','EXIT']);try{
+  await act(async()=>(document.querySelector('[data-testid="nav-me"]') as HTMLElement).click());
+  const t=document.querySelector('[data-testid="me-sheet"]')!.textContent!;
+  assert.ok(/Today's view.*Delegated/.test(t)&&/Record patient arrival.*Not delegated/.test(t)&&/Notify the Doctor.*Not delegated/.test(t));
+ }finally{await h.close();}
+});
+
+test('C1: the counter header has a Light/Dark button that calls the theme toggle (label shows the other theme)',async()=>{
+ const previous=globalThis.fetch;globalThis.fetch=async()=>new Response('x',{status:500});let n=0;
+ const root=createRoot(document.getElementById('root')!);
+ await act(async()=>root.render(<NurseWorkSurface view={{session:{role:'Nurse',csrf:CSRF}} as any} onSignOut={()=>{}} language="en" theme="light" onToggleTheme={()=>{n++;}}/>));await act(async()=>{});
+ try{const b=document.querySelector('[data-testid="theme-toggle"]') as HTMLElement;assert.equal(b.textContent,'Dark');await act(async()=>b.click());assert.equal(n,1);}
+ finally{await act(async()=>root.unmount());globalThis.fetch=previous;}
 });

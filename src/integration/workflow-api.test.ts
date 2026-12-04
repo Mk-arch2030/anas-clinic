@@ -29,9 +29,10 @@ test('Nurse operational parsers accept only the approved fields (no age, phone, 
   assert.throws(() => parseOpPatients({ patients: [{ patientId: U(1), name: 'n', patientNumber: 'CPN-1', phone: '0' }], hasMore: false }));
   assert.equal(parseOpCases({ cases: [{ caseId: U(2), title: 't', openedAt: 'd' }] })[0].title, 't');
   assert.throws(() => parseOpCases({ cases: [{ caseId: U(2), title: 't', openedAt: 'd', visits: [] }] }));
-  const p = { arrivalId: U(1), patientId: U(2), patientName: 'n', patientNumber: 'CPN-1', arrivalCondition: 'Normal', patientWords: 'w' };
+  const p = { arrivalId: U(1), patientId: U(2), patientName: 'n', patientNumber: 'CPN-1', arrivalCondition: 'Normal', patientWords: 'w', recordedAt: '2026-12-04T10:00:00.000Z' };
   assert.equal(parseOpPending({ arrivals: [p] })[0].arrivalCondition, 'Normal');
   assert.throws(() => parseOpPending({ arrivals: [{ ...p, recordedBy: 'x' }] }));
+  assert.throws(() => parseOpPending({ arrivals: [{ ...p, recordedAt: undefined }] }));
 });
 test('consultation parsers accept exactly the contract', async () => {
   const { parseConsultationSaved, parseSavedConsultation } = await import('./workflow-api');

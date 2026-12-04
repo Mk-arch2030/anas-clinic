@@ -79,6 +79,8 @@ function ProtectedDoctorEntrance({ children }: { children: React.ReactNode }) {
   const [loginLabel, setLoginLabel] = useState('');
   const [password, setPassword] = useState('');
   const [language, setLanguage] = useState<'ar' | 'en'>('ar');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const ar = language === 'ar';
   const tr = (a: string, e: string) => ar ? a : e;
   useEffect(() => {
@@ -112,7 +114,7 @@ function ProtectedDoctorEntrance({ children }: { children: React.ReactNode }) {
   }
   // A verified, active Nurse gets the operational surface only. It is not the Doctor clinic and has no Doctor entry.
   if (view.state === 'authenticated' && view.session?.role === 'Nurse' && view.session.lifecycle === 'ACTIVE' && !view.logoutUnconfirmed && !view.registrationUnconfirmed) {
-    return <NurseWorkSurface view={view} language={language} onToggleLanguage={() => setLanguage(l => l === 'ar' ? 'en' : 'ar')} onSignOut={() => void model.logout()} />;
+    return <NurseWorkSurface view={view} language={language} onToggleLanguage={() => setLanguage(l => l === 'ar' ? 'en' : 'ar')} theme={theme} onToggleTheme={() => setTheme(x => x === 'dark' ? 'light' : 'dark')} onSignOut={() => void model.logout()} />;
   }
   const waiting = view.state === 'checking';
   const unavailable = view.state === 'unavailable';

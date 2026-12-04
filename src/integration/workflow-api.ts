@@ -32,7 +32,13 @@ export function parseOpenCases(value: unknown): OpenCase[] {
 }
 export interface OpPatient { patientId: string; name: string; patientNumber: string }
 export interface OpCase { caseId: string; title: string; openedAt: string }
-export interface OpPending { arrivalId: string; patientId: string; patientName: string; patientNumber: string; arrivalCondition: ArrivalGrade; patientWords: string }
+export interface OpPending { arrivalId: string; patientId: string; patientName: string; patientNumber: string; arrivalCondition: ArrivalGrade; patientWords: string; recordedAt: string }
+export interface MyCapabilities { role: 'Doctor' | 'Nurse'; capabilities: readonly string[] }
+export function parseMyCapabilities(value: unknown): MyCapabilities {
+  const o = record(value);
+  if (Object.keys(o).length !== 2 || (o.role !== 'Doctor' && o.role !== 'Nurse') || !Array.isArray(o.capabilities) || o.capabilities.length > 20 || o.capabilities.some(c => typeof c !== 'string')) throw new Error('Invalid response');
+  return { role: o.role, capabilities: o.capabilities as string[] };
+}
 export function parseOpPatients(value: unknown): { patients: OpPatient[]; hasMore: boolean } {
   const o = record(value);
   if (Object.keys(o).length !== 2 || !Array.isArray(o.patients) || o.patients.length > 25 || typeof o.hasMore !== 'boolean') throw new Error('Invalid response');
@@ -53,8 +59,8 @@ export function parseOpExitable(value: unknown): OpExitable[] {
 export function parseOpPending(value: unknown): OpPending[] {
   const o = record(value);
   if (Object.keys(o).length !== 1 || !Array.isArray(o.arrivals) || o.arrivals.length > 500) throw new Error('Invalid response');
-  return o.arrivals.map(x => { const r = record(x); if (Object.keys(r).length !== 6) throw new Error('Invalid response');
-    return { arrivalId: uuid(r.arrivalId), patientId: uuid(r.patientId), patientName: str(r.patientName), patientNumber: str(r.patientNumber), arrivalCondition: grade(r.arrivalCondition), patientWords: str(r.patientWords) }; });
+  return o.arrivals.map(x => { const r = record(x); if (Object.keys(r).length !== 7) throw new Error('Invalid response');
+    return { arrivalId: uuid(r.arrivalId), patientId: uuid(r.patientId), patientName: str(r.patientName), patientNumber: str(r.patientNumber), arrivalCondition: grade(r.arrivalCondition), patientWords: str(r.patientWords), recordedAt: str(r.recordedAt) }; });
 }
 export interface EncounterStarted { visitId: string; caseId: string; clinicDayId: string; encounterStatus: 'WITH_DOCTOR'; startedBy: string; startedAt: string }
 export function parseEncounterStarted(value: unknown): EncounterStarted {
@@ -197,6 +203,7 @@ export interface WorkflowApi {
   opSearch(query: string): Promise<{ patients: OpPatient[]; hasMore: boolean }>;
   opCases(patientId: string): Promise<OpCase[]>;
   opPending(): Promise<OpPending[]>;
+  myCapabilities(): Promise<MyCapabilities>;
   opExitable(): Promise<OpExitable[]>;
   saveConsultation(input: { operationId: string; visitId: string; consultation: Consultation }, csrf: string): Promise<ConsultationSaved>;
   getConsultation(visitId: string): Promise<SavedConsultation | null>;
@@ -265,6 +272,7 @@ export function createWorkflowApi(origin: string, fetcher: typeof fetch = global
       return call('GET', '/operational/patients/' + encodeURIComponent(patientId) + '/cases', parseOpCases);
     },
     opExitable: () => call('GET', '/visits/exitable', parseOpExitable),
+    myCapabilities: () => call('GET', '/me/capabilities', parseMyCapabilities),
     opPending: () => call('GET', '/operational/arrivals/pending', parseOpPending),
     saveConsultation(input, csrf) {
       if (!UUID.test(input.operationId) || !UUID.test(input.visitId)) return Promise.reject(new ApiFailure(400, 'invalid'));
