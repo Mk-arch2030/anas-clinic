@@ -2,7 +2,6 @@ import { clinicWorkingDate } from '../integration/clinic-boundary';
 import React from 'react';
 import { ClinicDayRecord, ActorRole, OperatingMode } from '../domain/types';
 import { translations, Language } from '../i18n/translations';
-import Stethoscope from 'lucide-react/dist/esm/icons/stethoscope.js';
 import UserCheck from 'lucide-react/dist/esm/icons/user-check.js';
 import Calendar from 'lucide-react/dist/esm/icons/calendar.js';
 import Lock from 'lucide-react/dist/esm/icons/lock.js';
@@ -60,8 +59,9 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Brand & Clinic Authority */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[color:var(--theme-action-primary)]/10 border border-[color:var(--theme-action-primary)]/30 flex items-center justify-center text-[color:var(--theme-authority)] shadow-inner">
-              <Stethoscope className="w-5 h-5 stroke-[2.2]" />
+            {/* Family-form mark: one filled square with the clinic initial, the same shape every clinic build carries. */}
+            <div className="w-11 h-11 shrink-0 rounded-xl bg-[color:var(--theme-action-primary)] text-white flex items-center justify-center text-3xl leading-none font-black font-sans shadow-xs select-none" aria-hidden="true">
+              {language === 'ar' ? 'أ' : 'A'}
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -73,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
               <p className="text-xs theme-text-secondary">
-                {t.appSubtitle}
+                {language === 'ar' ? 'منظومة الممارسة والمناظرة السريرية' : 'Practice & Clinical Review System'}
               </p>
             </div>
           </div>

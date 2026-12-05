@@ -8,6 +8,7 @@ import type { ClinicBoundary, ClinicData, ClinicPatient } from './integration/cl
 import type { Registration } from './integration/basic-patient';
 import { translations, Language } from './i18n/translations';
 import { Header } from './components/Header';
+import { StateFooter } from './components/StateFooter';
 import { StaffManagement } from './components/StaffManagement';
 import Settings2 from 'lucide-react/dist/esm/icons/settings-2.js';
 import { SystemInstructions } from './components/SystemInstructions';
@@ -327,6 +328,11 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
     }, 3500);
   };
 
+  // Family-form rail: the destinations are numbered in words. The numbers come from what is actually offered,
+  // so the connected build numbers its six destinations 01..06 and the browser demo numbers its seven.
+  const rail: string[] = protectedMode ? ['INTAKE', 'DOSSIER', 'CONSULTATION', 'DIRECTORY', 'STAFF', 'SYSTEM'] : ['CENSUS', 'INTAKE', 'DOSSIER', 'CONSULTATION', 'DIRECTORY', 'STAFF', 'SYSTEM'];
+  const num = (id: string) => String(Math.max(1, rail.indexOf(id) + 1)).padStart(2, '0');
+
   return (
     <div className="min-h-screen theme-canvas flex flex-col font-sans">
       {/* Top Header */}
@@ -353,9 +359,9 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
       />
 
       {/* Main Navigation Bar */}
-      <nav className="no-print border-b theme-border theme-surface sticky top-[73px] z-30 backdrop-blur-xs">
+      <nav className="no-print border-b theme-border theme-surface">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2">
+          <ul className="flex flex-col gap-1 py-2">
             {/* The daily census is the browser-demo panel: it counts the local store, which holds nothing against
                 the server, and it renders dashes and "visit data not available" there. Against the server it is
                 not offered at all; the live day is the counter (nurse) and the patient file (doctor). */}
@@ -363,14 +369,14 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('CENSUS')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'CENSUS'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <CalendarDays className="w-4 h-4" />
-              <span>{t.tabDailyCensus}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('CENSUS')}</span><span>{t.tabDailyCensus}</span>
               <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[color:var(--theme-action-primary)]/10 text-[color:var(--theme-text-technical)]">
                 {dailyVisits.length}
               </span>
@@ -380,28 +386,28 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('INTAKE')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'INTAKE'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <UserPlus className="w-4 h-4" />
-              <span>{t.tabPatientIntake}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('INTAKE')}</span><span>{t.tabPatientIntake}</span>
             </button>
 
             <button
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('DOSSIER')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'DOSSIER'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <FolderOpen className="w-4 h-4" />
-              <span>{t.tabPatientChart}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('DOSSIER')}</span><span>{t.tabPatientChart}</span>
               {selectedPatient && (
                 <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[color:var(--theme-border)]/60 theme-text-secondary">
                   {selectedPatient.clinicPatientNumber}
@@ -413,14 +419,14 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('CONSULTATION')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'CONSULTATION'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <Stethoscope className="w-4 h-4" />
-              <span>{t.tabDoctorConsultation}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('CONSULTATION')}</span><span>{t.tabDoctorConsultation}</span>
               {!protectedMode && activeConsultationVisit?.prescription?.isAuthorized && (
                 <span className="w-2 h-2 rounded-full bg-[color:var(--theme-status-active)]" />
               )}
@@ -430,14 +436,14 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('DIRECTORY')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'DIRECTORY'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <Users className="w-4 h-4" />
-              <span>{t.tabPatientDirectory}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('DIRECTORY')}</span><span>{t.tabPatientDirectory}</span>
               {!protectedMode && <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[color:var(--theme-border)]/60 theme-text-muted">
                 {storeState.patients.length}
               </span>}
@@ -448,14 +454,14 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('STAFF')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'STAFF'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <Settings2 className="w-4 h-4" />
-              <span>{language === 'ar' ? 'إدارة العيادة والطاقم' : 'Clinic & Staff'}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('STAFF')}</span><span>{language === 'ar' ? 'إدارة العيادة والطاقم' : 'Clinic & Staff'}</span>
             </button>
             )}
 
@@ -465,17 +471,17 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('SYSTEM')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`flex w-full items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
                 activeTab === 'SYSTEM'
-                  ? 'theme-action-primary text-white shadow-xs'
+                  ? 'bg-[color:var(--theme-text-primary)] text-[color:var(--theme-canvas)] shadow-xs'
                   : 'theme-text-muted hover:text-[color:var(--theme-text-primary)] hover:bg-[color:var(--theme-border)]/60'
               }`}
             >
               <ScrollText className="w-4 h-4" />
-              <span>{t.tabSystem}</span>
+              <span className="font-mono text-[10px] opacity-60">{num('SYSTEM')}</span><span>{t.tabSystem}</span>
             </button>
             )}
-          </div>
+          </ul>
         </div>
       </nav>
 
@@ -626,6 +632,7 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
       )}
 
       {/* Clinical Integrity & Audit Footer */}
+      {protectedMode && <StateFooter language={language} />}
       <footer className="no-print border-t theme-border theme-canvas py-4 text-xs theme-text-muted">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -636,9 +643,7 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
           </div>
 
           <div className="flex items-center gap-4">
-            <span className="font-mono text-[11px] theme-text-muted">
-              {protectedMode ? 'PostgreSQL · Server identity · Patient registration and retrieval' : 'Demonstration clinic · Browser persistence'}
-            </span>
+            {!protectedMode && <span className="font-mono text-[11px] theme-text-muted">Demonstration clinic · Browser persistence</span>}
 
             {!protectedMode && <button
               type="button"
