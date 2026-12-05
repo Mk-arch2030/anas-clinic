@@ -8,6 +8,7 @@ const MSG: Record<string, [string, string]> = {
   forbidden: ['هذه العملية غير مفوّضة لك من الطبيب.', 'The Doctor has not delegated this action to you.'],
   conflict: ['لا يوجد يوم عيادة مفتوح، أو الوصول استُخدم، أو لهذه الحالة زيارة بالفعل اليوم (تُكمَّل نفس الزيارة عند الطبيب).', 'No open clinic day, the arrival is already used, or this case already has a visit today (the Doctor continues that visit).'],
   'outcome-unknown': ['لم نتأكد من النتيجة. أعد نفس الطلب، فلن يتكرر.', 'The outcome is not confirmed. Retry the same request; it will not duplicate.'],
+  'no-day': ['مفيش يوم عيادة مفتوح، فالتسجيل مرفوض. افتح اليوم من شاشة الطبيب، وكل اللي كتبته هيفضل زي ما هو.', 'No clinic day is open, so the registration was refused. Open the day from the Doctor screen; everything you typed stays here.'],
 };
 // Nurse counter. Operational only: registers arrivals, starts visits and records exits under explicit Doctor delegations.
 // It shows patient name/CPN, case title/date and today's pending arrivals; it never shows or writes anything clinical. Personal-data edit appears only with the explicit PATIENT_PERSONAL_EDIT grant.
@@ -36,7 +37,10 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
   const searchBox = useRef<HTMLInputElement>(null);
   const reloadExit = async () => { try { setExitable(await api.opExitable()); } catch { setExitable(null); } };
   const [counter, setCounter] = useState<OpCounter | null>(null);
-  const reloadCounter = async () => { try { setCounter(await api.opCounter()); } catch { setCounter(null); } };
+  // Stage C3b: the counter is a Clinic Day instrument. Knowing the day state up front means the refusal never arrives after he has typed.
+  const [dayOpen, setDayOpen] = useState<boolean | null>(null);
+  const reloadCounter = async () => { try { setCounter(await api.opCounter()); setDayOpen(true); }
+    catch (e) { setCounter(null); setDayOpen(e instanceof ApiFailure && e.kind === 'conflict' ? false : null); } };
   useEffect(() => { void reloadExit(); void reloadCounter(); }, []);
   async function exitPatient(v: OpExitable) {
     if (busy) return; setBusy(true); setNotice(''); setDone('');
@@ -76,7 +80,11 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
     try {
       const saved = await api.registerPatient({ name: rf.name.trim(), phone: rf.phone.trim(), profession: rf.profession.trim(), gender: rf.gender, dateOfBirth: rf.dob }, csrf);
       setRegDone({ patientId: saved.patientId, name: saved.name, patientNumber: saved.clinicPatientNumber }); setRf(EMPTY_RF);
-    } catch (e) { setRegErr(e instanceof ApiFailure ? e.kind : 'unavailable'); if (e instanceof ApiFailure && e.kind === 'forbidden') loadCaps(); }
+    } catch (e) {
+      const kind = e instanceof ApiFailure ? e.kind : 'unavailable';
+      // The day can close between opening the sheet and saving. The refusal keeps every field he typed.
+      if (kind === 'conflict') { setDayOpen(false); setRegErr('no-day'); } else { setRegErr(kind); if (kind === 'forbidden') loadCaps(); }
+    }
     finally { setRegBusy(false); }
   }
   const mine = pending?.filter(p => patient && p.patientId === patient.patientId) ?? [];
@@ -105,8 +113,11 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
       <form className="flex gap-2 mt-2" onSubmit={e => { e.preventDefault(); void search(); }}>
         <input ref={searchBox} className="flex-1 border rounded-lg p-3 theme-input theme-border" value={q} onChange={e => setQ(e.target.value)} maxLength={80} placeholder={t('الاسم أو رقم CPN', 'Name or CPN')} />
         <button type="submit" className="px-4 py-2 rounded-lg theme-action-primary font-semibold">{t('بحث', 'Search')}</button></form>
-      {can('PATIENT_REGISTER') && <button type="button" data-testid="open-register" onClick={() => { setReg(true); setRegDone(null); setRegErr(null); setNotice(''); }}
-        className="mt-2 w-full px-4 py-2 rounded-lg border theme-border font-semibold">{t('تسجيل مريض جديد', 'Register a new patient')}</button>}
+      {can('PATIENT_REGISTER') && (dayOpen === false
+        ? <><p className="mt-2 text-sm theme-text-secondary" data-testid="register-needs-day">{t('تسجيل مريض جديد يفتح لما يكون فيه يوم عيادة مفتوح. المريض بيتسجل، وبعد ما تسجل وصوله يظهر في الطابور.', 'Registering a new patient needs an open clinic day. Once registered, record the arrival and they appear in the queue.')}</p>
+          <button type="button" disabled data-testid="open-register" className="mt-2 w-full px-4 py-2 rounded-lg border theme-border font-semibold opacity-50">{t('تسجيل مريض جديد', 'Register a new patient')}</button></>
+        : <button type="button" data-testid="open-register" onClick={() => { setReg(true); setRegDone(null); setRegErr(null); setNotice(''); }}
+          className="mt-2 w-full px-4 py-2 rounded-lg border theme-border font-semibold">{t('تسجيل مريض جديد', 'Register a new patient')}</button>)}
       {found && (found.length === 0 ? <p className="text-sm mt-2">{t('لا يوجد مريض مطابق.', 'No matching patient.')}</p> :
         <ul className="mt-2 space-y-1">{found.map(p => <li key={p.patientId}><button type="button" className="w-full text-start border theme-border rounded-lg p-3 theme-surface-nested" onClick={() => openPatient(p)}>{p.name} — {p.patientNumber}</button></li>)}</ul>)}</section>
     <div role="tablist" className="flex gap-2 mb-3">{tabBtn('arrived', t('وصلوا', 'Arrived'), pending === null ? null : pending.length)}{counter && tabBtn('inexam', t('في الكشف', 'In exam'), counter.inExam.length)}{showExit && tabBtn('exit', t('جاهز للخروج', 'Ready to exit'), exitable!.length)}</div>

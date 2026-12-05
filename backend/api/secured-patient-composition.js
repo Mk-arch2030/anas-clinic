@@ -97,7 +97,13 @@ async function composeSecuredPatients(app, { auth, trustedOrigin, enableCaseCrea
     });
     scope.post('/patients', { bodyLimit: 4096 }, async (request, reply) => {
       const body = registrationBody(request.body);
-      const patient = await auth.withAuthorized(cookieToken(request.headers.cookie), 'PATIENT_REGISTER', request.headers['x-csrf-token'], async ({ client }) => {
+      const patient = await auth.withAuthorized(cookieToken(request.headers.cookie), 'PATIENT_REGISTER', request.headers['x-csrf-token'], async ({ actor, client }) => {
+        // Stage C3b (owner, 2026-12-05): the counter is a Clinic Day instrument, so a Nurse registers a new patient only inside the open Clinic Day.
+        // The patient row itself stays clinic-level (CONTRACT-01), and the Doctor's own registration stays free at any time.
+        if (actor.role === 'Nurse') {
+          const days = (await client.query("SELECT clinic_day_id FROM public.clinic_days WHERE status='OPEN'")).rows;
+          if (days.length !== 1) throw new AuthError(409);
+        }
         // The existing service owns a nested SAVEPOINT; auth owns the outer COMMIT.
         const nestedClient = {
           query: (sql, params) => client.query(sql === 'BEGIN' ? 'SAVEPOINT vip_patient_registration' :

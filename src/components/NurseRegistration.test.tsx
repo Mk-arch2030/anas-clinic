@@ -19,28 +19,30 @@ const typeIn = async (el: Element, v: string) => {
   await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new dom.window.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); });
 };
 // Fake of the routes the counter reads plus the one route C3 adds. Every POST body is recorded so the test can check what actually left the screen.
-function server(capabilities: string[]) {
+function server(capabilities: string[], { dayOpen = true, refuseRegistration = false } = {}) {
   const posts: { url: string; body: any }[] = [];
   const f = async (url: any, o?: any) => {
     const u = String(url);
     if (o?.method === 'POST') {
       const body = JSON.parse(String(o.body)); posts.push({ url: u, body });
       if (u === '/patients') {
+        // Stage C3b: the server refuses a Nurse registration with no open Clinic Day, and never writes the patient.
+        if (refuseRegistration) return json({ error: 'Invalid request' }, 409);
         if (Object.keys(body).length !== 5) return json({ error: 'invalid' }, 400);
         return json({ patient_id: U(1), clinic_patient_number: 'CPN-1001', name: body.name, date_of_birth: body.dateOfBirth, profession: body.profession, phone: body.phone, gender: body.gender, age: 40 }, 201);
       }
       return json({ error: 'x' }, 404);
     }
     if (u === '/me/capabilities') return json({ role: 'Nurse', capabilities });
-    if (u === '/operational/arrivals/pending') return json({ arrivals: [] });
-    if (u === '/visits/exitable') return json({ visits: [] });
-    if (u === '/operational/counter') return json({ dayOpen: true, inExam: [], doneToday: 0 });
+    if (u === '/operational/arrivals/pending') return dayOpen ? json({ arrivals: [] }) : json({ error: 'x' }, 409);
+    if (u === '/visits/exitable') return dayOpen ? json({ visits: [] }) : json({ error: 'x' }, 409);
+    if (u === '/operational/counter') return dayOpen ? json({ dayOpen: true, inExam: [], doneToday: 0 }) : json({ error: 'x' }, 409);
     return json({ error: 'x' }, 404);
   };
   return { f, posts };
 }
-async function mount(capabilities: string[]) {
-  const s = server(capabilities); const previous = globalThis.fetch; globalThis.fetch = s.f as any;
+async function mount(capabilities: string[], options?: { dayOpen?: boolean; refuseRegistration?: boolean }) {
+  const s = server(capabilities, options); const previous = globalThis.fetch; globalThis.fetch = s.f as any;
   const root = createRoot(document.getElementById('root')!);
   await act(async () => root.render(<NurseWorkSurface view={view} onSignOut={() => {}} language="en" />));
   await act(async () => {});
@@ -71,5 +73,33 @@ test('DOM only: the registration entry appears only with the PATIENT_REGISTER gr
     await act(async () => btn('Select the patient (arrival is a separate step)')!.click());
     assert.ok(text().includes('Real Patient'));
     assert.equal(h.posts.length, 1);
+  } finally { await h.close(); }
+});
+
+test('DOM only: with no open clinic day the counter says so before he types, and a refusal keeps every field', async () => {
+  // Day already closed: the state is stated up front and the entry cannot be opened.
+  const closed = await mount(['OPERATIONAL_VIEW', 'PATIENT_REGISTER'], { dayOpen: false });
+  try {
+    assert.ok(text().includes('Registering a new patient needs an open clinic day'));
+    const b = btn('Register a new patient') as HTMLButtonElement;
+    assert.ok(b); assert.equal(b.disabled, true);
+    assert.equal(closed.posts.length, 0);
+  } finally { await closed.close(); }
+  // Day open when the sheet opened, closed by the time he saved: the refusal keeps what he typed.
+  const h = await mount(['OPERATIONAL_VIEW', 'PATIENT_REGISTER'], { refuseRegistration: true });
+  try {
+    await act(async () => btn('Register a new patient')!.click());
+    await typeIn(inputByLabel('Name'), 'Real Patient');
+    await typeIn(inputByLabel('Phone'), '01000000000');
+    await typeIn(inputByLabel('Date of birth'), '1985-04-12');
+    await typeIn(inputByLabel('Profession'), 'Teacher');
+    const submit = [...document.querySelectorAll('button')].find(b => b.textContent === 'Register the patient') as HTMLButtonElement;
+    await act(async () => submit.click());
+    assert.equal(h.posts.length, 1);
+    assert.ok(text().includes('No clinic day is open, so the registration was refused'));
+    assert.equal((inputByLabel('Name') as HTMLInputElement).value, 'Real Patient');
+    assert.equal((inputByLabel('Phone') as HTMLInputElement).value, '01000000000');
+    assert.equal((inputByLabel('Profession') as HTMLInputElement).value, 'Teacher');
+    assert.equal((inputByLabel('Date of birth') as HTMLInputElement).value, '1985-04-12');
   } finally { await h.close(); }
 });
