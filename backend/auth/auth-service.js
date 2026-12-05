@@ -25,8 +25,8 @@ function checkCsrf(actual, expected) {
 function createAuthService({ store, dummyVerifier, verify = verifyPassword, clock = Date.now }) {
   if (!store?.transaction || typeof verify !== 'function') throw new AuthError(503);
   parseVerifier(dummyVerifier);
-  async function transaction(work) {
-    try { return await store.transaction(work); }
+  async function transaction(work, options) {
+    try { return await store.transaction(work, options); }
     catch (error) { if (error instanceof AuthError) throw error; throw new AuthError(503); }
   }
   async function validate(tx, token, now) {
@@ -52,7 +52,7 @@ function createAuthService({ store, dummyVerifier, verify = verifyPassword, cloc
         await tx.reserveAttempt('SOURCE:' + digest(source), 20, now);
         await tx.reserveAttempt('LABEL:' + digest(canonical), 5, now);
         return tx.credentialByLabel(canonical);
-      });
+      }, { serialized: true });
       let matched;
       try { matched = await verify(password, candidate?.verifier ?? dummyVerifier); }
       catch (error) { if (error instanceof AuthError) throw error; throw new AuthError(503); }
@@ -76,7 +76,7 @@ function createAuthService({ store, dummyVerifier, verify = verifyPassword, cloc
         await tx.insertSession(session);
         await tx.clearAttempt('LABEL:' + digest(canonical));
         return { token, expires: session.absolute_deadline };
-      });
+      }, { serialized: true });
     },
     async current(token) {
       return transaction(async tx => {
@@ -91,7 +91,7 @@ function createAuthService({ store, dummyVerifier, verify = verifyPassword, cloc
         const { session } = await validate(tx, token, clock());
         checkCsrf(csrf, session.csrf);
         await tx.revokeSession(session.digest, clock());
-      });
+      }, { serialized: true });
     },
     async withAuthorized(token, operation, csrf, work) {
       return transaction(async tx => {

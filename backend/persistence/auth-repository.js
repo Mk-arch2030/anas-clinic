@@ -16,29 +16,41 @@ class AuthRepository {
     this.pool = pool;
     this.pending = 0;
   }
-  async transaction(work) {
+  // `serialized` keeps the cross-process auth lock for the calls that create, rotate or revoke a session
+  // (login, logout). Read and work transactions do not take it: the row locks (session FOR UPDATE,
+  // actor/credential FOR SHARE) already order them, and holding one process-wide lock for the whole
+  // request made every screen queue behind every other one inside an open transaction.
+  async transaction(work, { serialized = false } = {}) {
     if (this.pending >= 64) throw new AuthError(503);
     this.pending++;
     let client;
+    // A checked-out client that loses its connection emits 'error'. Postgres kills any session idle in a
+    // transaction past idle_in_transaction_session_timeout (15s below), and without a listener Node treats
+    // that as an unhandled 'error' event and exits. Record it and fail this request instead.
+    let broken = null;
+    const onError = error => { broken = error instanceof Error ? error : new Error('client error'); };
     try {
       client = await this.pool.connect();
+      if (typeof client.on === 'function') client.on('error', onError);
       await client.query('BEGIN');
       await client.query("SET LOCAL search_path = pg_catalog, public");
       await client.query("SET LOCAL lock_timeout = '5s'");
       await client.query("SET LOCAL statement_timeout = '10s'");
       await client.query("SET LOCAL idle_in_transaction_session_timeout = '15s'");
-      // Conservative first implementation: serialize auth decisions across processes.
-      await client.query('SELECT pg_advisory_xact_lock($1)', [LOCK_ID]);
+      if (serialized) await client.query('SELECT pg_advisory_xact_lock($1)', [LOCK_ID]);
       const tx = this.context(client);
       const result = await work(tx);
+      if (broken) throw broken;
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      if (client) try { await client.query('ROLLBACK'); } catch {}
+      if (client && !broken) try { await client.query('ROLLBACK'); } catch { broken = broken || new Error('rollback failed'); }
       if (error instanceof AuthError) throw error;
       throw new AuthError(503);
     } finally {
-      client?.release();
+      if (client && typeof client.removeListener === 'function') client.removeListener('error', onError);
+      // Destroy a client that lost its connection instead of handing the next request a dead socket.
+      if (client) { if (broken) client.release(broken); else client.release(); }
       this.pending--;
     }
   }
