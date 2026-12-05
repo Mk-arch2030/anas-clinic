@@ -11,6 +11,7 @@ import Phone from 'lucide-react/dist/esm/icons/phone.js';
 import Briefcase from 'lucide-react/dist/esm/icons/briefcase.js';
 import PlusCircle from 'lucide-react/dist/esm/icons/circle-plus.js';
 import FileText from 'lucide-react/dist/esm/icons/file-text.js';
+import { PRIMARY, SECONDARY } from './actionStyles';
 
 interface PatientDirectoryProps {
   serverMode?: boolean;
@@ -157,7 +158,7 @@ export const PatientDirectory: React.FC<PatientDirectoryProps> = ({
                     type="button"
                     disabled={searchPending}
                     onClick={() => onInspectDossier(p.patientId)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 theme-action-secondary hover:bg-slate-700 theme-text-secondary rounded-lg text-xs font-medium transition-colors border theme-border"
+                    className="flex-1 flex items-center justify-center gap-1.5 py-2 theme-surface-nested theme-text-primary hover:brightness-110 rounded-lg text-xs font-semibold transition-colors border theme-border"
                   >
                     <FolderOpen className="w-3.5 h-3.5 theme-text-technical" />
                     <span>{t.inspectDossier}</span>

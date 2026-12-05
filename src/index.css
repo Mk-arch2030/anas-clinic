@@ -225,3 +225,7 @@
     color: var(--theme-status-active);
   }
 }
+
+/* A live control must not read as locked, and a locked one must not read as live. */
+button:not(:disabled) { cursor: pointer; }
+button:disabled, fieldset:disabled button { opacity: 0.45; cursor: not-allowed; }

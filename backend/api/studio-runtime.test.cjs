@@ -237,3 +237,23 @@ test('local TLS listener binds 127.0.0.1 only', async () => {
   assert.equal(app.server.address().port, 18443);
   await app.close();
 });
+test('a rebuilt bundle is served without restarting the server, and only from the assets directory', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-assets-'));
+  try {
+    fs.writeFileSync(path.join(d, 'index.html'), '<html><head></head></html>');
+    fs.writeFileSync(path.join(d, 'app-1.js'), 'first');
+    assert.equal(R.serveAsset(d, '/app-1.js', ORIGIN).bytes.toString(), 'first');
+    fs.writeFileSync(path.join(d, 'app-1.js'), 'second');
+    fs.writeFileSync(path.join(d, 'app-2.js'), 'new bundle');
+    assert.equal(R.serveAsset(d, '/app-1.js', ORIGIN).bytes.toString(), 'second');
+    assert.equal(R.serveAsset(d, '/app-2.js', ORIGIN).bytes.toString(), 'new bundle');
+    const html = R.serveAsset(d, '/', ORIGIN).bytes.toString();
+    assert.ok(html.includes('vip-connected-origin'));
+    assert.equal(R.serveAsset(d, '/', ORIGIN).bytes.toString(), html);
+    assert.ok(!fs.readFileSync(path.join(d, 'index.html'), 'utf8').includes('vip-connected-origin'));
+    fs.writeFileSync(path.join(d, 'x.exe'), 'x');
+    assert.equal(R.serveAsset(d, '/x.exe', ORIGIN), null);
+    assert.equal(R.serveAsset(d, '/missing.js', ORIGIN), null);
+    assert.equal(R.serveAsset(d, '/../secret.js', ORIGIN), null);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

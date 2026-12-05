@@ -40,7 +40,8 @@ function loadAssets(dir) {
       assert.ok(!e.isSymbolicLink(), 'Symlink in assets');
       if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/');
       else { const t = TYPES[path.extname(e.name)]; assert.ok(t, 'Unexpected asset type: ' + e.name);
-        routes.set('/' + rel + e.name, { type: t, bytes: fs.readFileSync(path.join(d, e.name)) }); }
+        const file = path.join(d, e.name);
+        routes.set('/' + rel + e.name, { type: t, bytes: fs.readFileSync(file), file }); }
     }
   })(dir, '');
   assert.ok(routes.has('/index.html'), 'index.html required');
@@ -56,6 +57,27 @@ function stampOrigin(routes, trustedOrigin) {
   const asset = { type: routes.get('/index.html').type, bytes: Buffer.from(html.replace('<head>', '<head><meta name="vip-connected-origin" content="' + trustedOrigin + '">'), 'utf8') };
   const out = new Map(routes); out.set('/index.html', asset); out.set('/', asset);
   return out;
+}
+
+// The built files are read from disk on every request. Reading them once at boot meant a rebuilt
+// bundle stayed invisible until the process restarted, which cost a restart after every commit.
+// Anything outside the assets directory, or of an unknown type, is refused.
+function serveAsset(directory, url, trustedOrigin) {
+  const name = url === '/' ? '/index.html' : String(url).split('?')[0].split('#')[0];
+  const root = path.resolve(directory);
+  const file = path.resolve(root, '.' + name);
+  if (!file.startsWith(root + path.sep)) return null;
+  const type = TYPES[path.extname(file)];
+  if (!type) return null;
+  let bytes;
+  try { bytes = fs.readFileSync(file); } catch { return null; }
+  if (type === 'text/html; charset=utf-8') {
+    const html = bytes.toString('utf8');
+    if (html.includes('<head>') && !html.includes('vip-connected-origin')) {
+      bytes = Buffer.from(html.replace('<head>', '<head><meta name="vip-connected-origin" content="' + trustedOrigin + '">'), 'utf8');
+    }
+  }
+  return { type, bytes };
 }
 
 const approved = new WeakSet();
@@ -102,8 +124,21 @@ async function buildStudioRuntime({ pool, auth, config, assets } = {}) {
     });
     app.addHook('onSend', clearRejectedSession);
     await composeSecuredPatients(app, { auth, trustedOrigin: config.trustedOrigin, enableCaseCreate: true, enableClinicDay: true, enableDelegation: true, enableArrival: true, enableVisitStart: true, enableOperationalView: true, enableEncounterStart: true, enableConsultation: true });
-    for (const [url, asset] of routes) app.get(url, async (_r, reply) => reply.type(asset.type).send(asset.bytes));
-    app.setNotFoundHandler((_r, reply) => reply.code(404).send({ error: 'Not found' }));
+    const directory = config.assetsDirectory;
+    const send = (url, asset, reply) => {
+      const fresh = directory ? serveAsset(directory, url, config.trustedOrigin) : null;
+      const served = fresh ?? asset;
+      return reply.type(served.type).send(served.bytes);
+    };
+    for (const [url, asset] of routes) app.get(url, async (_r, reply) => send(url, asset, reply));
+    // A rebuilt bundle has new hashed filenames that were not in the boot-time route list.
+    app.setNotFoundHandler((request, reply) => {
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        const served = directory ? serveAsset(directory, request.url, config.trustedOrigin) : null;
+        if (served) return reply.type(served.type).send(served.bytes);
+      }
+      return reply.code(404).send({ error: 'Not found' });
+    });
     app.setErrorHandler((_e, _r, reply) => reply.code(503).send({ error: 'Service unavailable' }));
     await app.ready();
     approved.add(app);
@@ -120,4 +155,4 @@ async function listenStudioRuntime(app, config, token) {
 
 const { clientSource } = require('./client-source.cjs');
 
-module.exports = { loadStudioConfig, loadAssets, stampOrigin, buildStudioRuntime, listenStudioRuntime, createRateLimiter, clientSource };
+module.exports = { loadStudioConfig, loadAssets, stampOrigin, serveAsset, buildStudioRuntime, listenStudioRuntime, createRateLimiter, clientSource };

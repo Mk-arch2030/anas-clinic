@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ApiFailure } from '../integration/web-api-client';
 import { createWorkflowApi, type Consultation, type SavedConsultation, type ConsultationHistoryEntry } from '../integration/workflow-api';
+import { PRIMARY, SECONDARY } from './actionStyles';
 
 // Doctor-only consultation save for one Visit already WITH_DOCTOR. Fields are the existing consultation screen's,
 // minus medications, counseling and Rx (not part of this slice). A saved consultation changes only by append-only revision
@@ -103,7 +104,7 @@ export function ConsultationPanel({ visitId, csrf, language, onSaved }: { visitI
               <label className="block text-sm mt-1">{t('ضرورة التصحيح الاستثنائي (مطلوب)', 'Why this correction is necessary now (required)')}<textarea className="block w-full border rounded p-2 mt-1" rows={2} maxLength={4000} value={necessity} onChange={ev => { setNecessity(ev.target.value); op.current = null; }} /></label>
               <label className="block text-sm mt-1">{t('اكتب عبارة التأكيد كما هي:', 'Type the confirmation sentence exactly:')} <span style={{ overflowWrap: 'anywhere' }}>{EX_PHRASE[ar ? 0 : 1]}</span><input className="block w-full border rounded p-2 mt-1" maxLength={200} value={ack} onChange={ev => { setAck(ev.target.value); op.current = null; }} /></label></div>         : null}
             <button type="button" disabled={busy || !ch.length || !reason.trim() || !confirm || (strong.length > 0 && !strongConfirm) || (exEff && (!necessity.trim() || ack.trim() !== EX_PHRASE[ar ? 0 : 1]))} onClick={() => void revise()} style={dis(busy || !ch.length || !reason.trim() || !confirm || (strong.length > 0 && !strongConfirm) || (exEff && (!necessity.trim() || ack.trim() !== EX_PHRASE[ar ? 0 : 1])))} className="mt-2 px-3 py-1 rounded-lg border">{exEff ? t('احفظ كنسخة استثنائية', 'Save as exceptional revision') : t('احفظ كنسخة جديدة', 'Save as new revision')}</button></div>; })()}
-      </> : <button type="button" disabled={busy} style={dis(busy)} onClick={() => void save()} className="mt-3 px-3 py-1 rounded-lg border">{t('احفظ الكشف', 'Save consultation')}</button>}</>}
+      </> : <button type="button" disabled={busy} style={dis(busy)} onClick={() => void save()} className={PRIMARY + ' mt-3'}>{t('احفظ الكشف', 'Save consultation')}</button>}</>}
     {notice && <p role="alert" className="text-sm mt-2">{MSG[notice]?.[ar ? 0 : 1] ?? t('تعذر تنفيذ العملية.', 'The action could not be completed.')}</p>}
   </section>;
 }

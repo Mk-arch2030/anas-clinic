@@ -4,6 +4,7 @@ import type { ConnectedPatientSession } from '../integration/connected-patient-s
 import {createCaseApi,type CaseIntent,type CaseOutcome} from '../integration/case-api';
 import {createCaseJournal,type CaseJournal} from '../integration/case-journal';
 import {ApiFailure} from '../integration/web-api-client';
+import { PRIMARY, SECONDARY } from './actionStyles';
 export function CaseCreatePanel({patient,model,language,onCreated}:{patient:ClinicPatient|null;model:ConnectedPatientSession;language:'ar'|'en';onCreated?:()=>void}) {
  const ar=language==='ar';const [summary,setSummary]=useState('');const [pending,setPending]=useState(false);const [outcome,setOutcome]=useState<CaseOutcome|null>(null);const [notice,setNotice]=useState('');const [operation,setOperation]=useState<string|null>(null);
  const busy=useRef(false),generation=useRef(0),intent=useRef<CaseIntent|null>(null),journal=useRef<CaseJournal|null>(null);
@@ -37,7 +38,7 @@ export function CaseCreatePanel({patient,model,language,onCreated}:{patient:Clin
   {operation?<p>{ar?'توجد عملية محفوظة للاسترجاع.':'A saved operation is available for recovery.'}</p>:<>
    <p>{patient?`${patient.name} — ${patient.clinicPatientNumber}`:ar?'اختر مريضًا من الدليل وافتح ملفه أولًا.':'Select a patient from the directory and open the dossier first.'}</p>
    <label>{ar?'الشكوى / المشكلة السريرية':'Clinical complaint / problem'}<textarea className="block w-full border rounded p-2 mt-1" style={{resize:"none"}} value={summary} maxLength={4000} disabled={!allowed||pending} onChange={e=>setSummary(e.target.value)}/></label>
-   <button type="button" disabled={!allowed||!patient||pending||!summary.trim()||notice==='storage'} onClick={()=>void run('create')}>{ar?'إنشاء الحالة فقط':'Create Case only'}</button>
+   <button type="button" disabled={!allowed||!patient||pending||!summary.trim()||notice==='storage'} className={PRIMARY} onClick={()=>void run('create')}>{ar?'إنشاء الحالة فقط':'Create Case only'}</button>
   </>}
   {operation&&<button type="button" disabled={!allowed||pending} onClick={()=>void run('recover')}>{ar?'استرجاع إيصال العملية':'Recover operation receipt'}</button>}
   {operation&&intent.current&&outcome?.status!=='COMMITTED'&&<button type="button" disabled={!allowed||pending} onClick={()=>void run('retry')}>{ar?'إعادة نفس الطلب المحفوظ':'Replay identical retained request'}</button>}

@@ -420,3 +420,22 @@ test('DOM only: a Case created in the panel above reloads the arrival case list 
   assert.equal(start!.hasAttribute('disabled'),false,'the visit can start now that the case is listed');
  }finally{await act(async()=>root.unmount());model.dispose();globalThis.fetch=previous;}
 });
+test('DOM only: a live action looks live and a locked one looks locked',async()=>{
+ const previous=globalThis.fetch;
+ globalThis.fetch=async url=>{const u=String(url);
+  if(u==='/arrivals/pending')return json({arrivals:[{arrivalId:U(6),patientId:patient.patientId,patientName:'Synthetic',patientNumber:'CPN-7',arrivalCondition:'Normal',patientWords:'cough',recordedAt:'t'}]});
+  if(u.includes('/open-cases'))return json({cases:[{caseId:U(3),problemSummary:'Synthetic case',createdAt:'t',visitToday:null}]});
+  return new Response('x',{status:500});};
+ const api={session:async()=>({actorIdentityReference:U(9),role:'Doctor',lifecycle:'ACTIVE',csrf:CSRF}),logout:async()=>{}} as unknown as WebApi;
+ const model=new ConnectedPatientSession(api);await model.refresh();const root=createRoot(document.getElementById('root')!);
+ try{
+  await act(async()=>root.render(<ArrivalVisitPanel patient={patient} model={model} language="en"/>));
+  const start=[...document.querySelectorAll('button')].find(b=>b.textContent==='Start visit')!;
+  assert.ok(start,'start visit renders');
+  assert.equal(start.hasAttribute('disabled'),false);
+  assert.ok(start.className.includes('bg-[color:var(--theme-action-primary)]'),'an enabled action is filled, not a bare border');
+  assert.ok(start.className.includes('disabled:opacity-40'),'and it fades when it is locked');
+  const record=[...document.querySelectorAll('button')].find(b=>b.textContent==='Record arrival only')!;
+  assert.equal(record.hasAttribute('disabled'),true,'no words yet, so arrival stays locked');
+ }finally{await act(async()=>root.unmount());model.dispose();globalThis.fetch=previous;}
+});
