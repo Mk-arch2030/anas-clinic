@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { connectedMode } from './integration/web-api-client';
 import { useDoctorSession } from './integration/doctor-session-context';
 import { createProtectedClinicBoundary } from './integration/clinic-boundary';
@@ -11,7 +11,9 @@ const DemoClinic = lazy(() => import('./DemoClinic'));
 function ProtectedClinic({ caseCreateEnabled }: { caseCreateEnabled: boolean }) {
   const model = useDoctorSession();
   const boundary = useMemo(() => createProtectedClinicBoundary(model), [model]);
-  return <ClinicApplication boundary={boundary} sessionNotice={(language) => <CorrectionReminder model={model} language={language} />} casePanel={caseCreateEnabled ? (patient, language) => <><CaseCreatePanel patient={patient} model={model} language={language} /><ArrivalVisitPanel patient={patient} model={model} language={language} /></> : undefined} directoryActions={caseCreateEnabled ? (patient, language, onSaved) => <PatientPersonalEdit patient={patient} model={model} language={language} onSaved={onSaved} /> : undefined} />;
+  // A Case created in the panel above must show up in the arrival panel's case list without a page reload.
+  const [caseRevision, setCaseRevision] = useState(0);
+  return <ClinicApplication boundary={boundary} sessionNotice={(language) => <CorrectionReminder model={model} language={language} />} casePanel={caseCreateEnabled ? (patient, language) => <><CaseCreatePanel patient={patient} model={model} language={language} onCreated={() => setCaseRevision((n) => n + 1)} /><ArrivalVisitPanel patient={patient} model={model} language={language} refresh={caseRevision} /></> : undefined} directoryActions={caseCreateEnabled ? (patient, language, onSaved) => <PatientPersonalEdit patient={patient} model={model} language={language} onSaved={onSaved} /> : undefined} />;
 }
 export default function App({ caseCreateEnabled = false }: { caseCreateEnabled?: boolean }) {
   const mode = connectedMode(window.location.origin);

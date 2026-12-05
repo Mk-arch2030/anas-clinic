@@ -40,3 +40,15 @@ test('DOM only: lost response retains original request identity; Nurse cannot cr
   await h.close();h=await mount('Nurse');await click('Recover operation receipt');assert.equal(bodies.length,2);assert.ok(!document.body.textContent!.includes(result.caseId));
  }finally{await h.close();globalThis.fetch=previous;}
 });
+test('DOM only: a committed Case tells the panel above to reload its case list',async()=>{
+ dom.window.localStorage.clear();const previous=globalThis.fetch;let created=0;
+ globalThis.fetch=async(url,o)=>{if(String(url)==='/clinical/cases'&&o?.method==='POST')return new Response(JSON.stringify({status:'COMMITTED',result}),{headers:{'Content-Type':'application/json'}});throw Error('unexpected '+String(url));};
+ const api={session:async()=>({actorIdentityReference:result.caseId,role:'Doctor',lifecycle:'ACTIVE',csrf:'A'.repeat(43)}),logout:async()=>{}} as unknown as WebApi;
+ const model=new ConnectedPatientSession(api);await model.refresh();const root=createRoot(document.getElementById('root')!);
+ try{
+  await act(async()=>root.render(<CaseCreatePanel patient={patient} model={model} language="en" onCreated={()=>{created++;}}/>));
+  await fill();await click('Create Case only');
+  assert.ok(document.body.textContent!.includes(result.caseId));
+  assert.equal(created,1,'the arrival panel must be told to reload the case list');
+ }finally{await act(async()=>root.unmount());model.dispose();globalThis.fetch=previous;}
+});

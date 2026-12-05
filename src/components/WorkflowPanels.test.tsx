@@ -401,3 +401,22 @@ test('C2: In exam tab and Done today tile show names, CPN and a two-value status
  }finally{await h.close();}
  const h2=await mountCounter(ALL);try{assert.equal(document.querySelector('[data-testid="tile-inexam"]'),null);assert.equal(document.querySelector('[data-testid="tile-done"]'),null);assert.equal(document.querySelector('[data-testid="tab-inexam"]'),null);}finally{await h2.close();}
 });
+test('DOM only: a Case created in the panel above reloads the arrival case list instead of staying on no open case',async()=>{
+ const previous=globalThis.fetch;let caseCalls=0;
+ globalThis.fetch=async url=>{const u=String(url);
+  if(u==='/arrivals/pending')return json({arrivals:[{arrivalId:U(6),patientId:patient.patientId,patientName:'Synthetic',patientNumber:'CPN-7',arrivalCondition:'Normal',patientWords:'cough',recordedAt:'t'}]});
+  if(u.includes('/open-cases')){caseCalls++;return json({cases:caseCalls===1?[]:[{caseId:U(3),problemSummary:'Synthetic case',createdAt:'t',visitToday:null}]});}
+  return new Response('x',{status:500});};
+ const api={session:async()=>({actorIdentityReference:U(9),role:'Doctor',lifecycle:'ACTIVE',csrf:CSRF}),logout:async()=>{}} as unknown as WebApi;
+ const model=new ConnectedPatientSession(api);await model.refresh();const root=createRoot(document.getElementById('root')!);
+ try{
+  await act(async()=>root.render(<ArrivalVisitPanel patient={patient} model={model} language="en" refresh={0}/>));
+  assert.ok(document.body.textContent!.includes('No open case. Create the case first.'));
+  await act(async()=>root.render(<ArrivalVisitPanel patient={patient} model={model} language="en" refresh={1}/>));
+  assert.ok(!document.body.textContent!.includes('No open case. Create the case first.'));
+  assert.ok(document.body.textContent!.includes('Synthetic case'));
+  const start=[...document.querySelectorAll('button')].find(b=>b.textContent==='Start visit');
+  assert.ok(start,'start visit appears once a case is selectable');
+  assert.equal(start!.hasAttribute('disabled'),false,'the visit can start now that the case is listed');
+ }finally{await act(async()=>root.unmount());model.dispose();globalThis.fetch=previous;}
+});

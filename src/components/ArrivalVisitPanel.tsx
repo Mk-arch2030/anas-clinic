@@ -50,7 +50,7 @@ function CancelledVisitsList({ api, patientId, refresh, ar }: { api: { cancelled
         <div>{ar ? 'الوقت: ' : 'At: '}<bdi dir="ltr">{clinicTime(r.cancelledAt, ar)}</bdi></div>
         <div>{ar ? 'حالتها قبل الإلغاء: ' : 'Status before cancelling: '}{r.statusBefore === 'WITH_DOCTOR' ? (ar ? 'مع الطبيب' : 'With the Doctor') : (ar ? 'بانتظار الطبيب' : 'Awaiting the Doctor')}</div></details></li>)}</ul>}</section>;
 }
-export function ArrivalVisitPanel({ patient, model, language }: { patient: ClinicPatient | null; model: ConnectedPatientSession; language: 'ar' | 'en' }) {
+export function ArrivalVisitPanel({ patient, model, language, refresh = 0 }: { patient: ClinicPatient | null; model: ConnectedPatientSession; language: 'ar' | 'en'; refresh?: number }) {
   const ar = language === 'ar'; const api = useRef(createWorkflowApi(window.location.origin)).current;
   const [grade, setGrade] = useState<ArrivalGrade>('Normal'); const [words, setWords] = useState('');
   const [pending, setPending] = useState<PendingArrival[] | null>(null); const [cases, setCases] = useState<OpenCase[]>([]);
@@ -60,7 +60,8 @@ export function ArrivalVisitPanel({ patient, model, language }: { patient: Clini
   const fail = (e: unknown) => setNotice(e instanceof ApiFailure ? e.kind : 'unavailable');
   const reload = async () => { try { setPending(await api.pending()); } catch (e) { setPending(null); fail(e); } };
   useEffect(() => { if (isDoctor) void reload(); }, [isDoctor]);
-  useEffect(() => { setCases([]); setPicked(''); if (isDoctor && patient) api.openCases(patient.patientId).then(c => { setCases(c); setPicked(c.length === 1 ? c[0].caseId : ''); }).catch(fail); }, [patient?.patientId, isDoctor]);
+  // `refresh` changes when a Case was just created in the panel above, so the list here never keeps saying "no open case".
+  useEffect(() => { setCases([]); setPicked(''); if (isDoctor && patient) api.openCases(patient.patientId).then(c => { setCases(c); setPicked(c.length === 1 ? c[0].caseId : ''); }).catch(fail); }, [patient?.patientId, isDoctor, refresh]);
   if (!isDoctor) return null;
   const mine = pending?.filter(p => patient && p.patientId === patient.patientId) ?? [];
   async function record() {

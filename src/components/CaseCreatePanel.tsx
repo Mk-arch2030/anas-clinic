@@ -4,7 +4,7 @@ import type { ConnectedPatientSession } from '../integration/connected-patient-s
 import {createCaseApi,type CaseIntent,type CaseOutcome} from '../integration/case-api';
 import {createCaseJournal,type CaseJournal} from '../integration/case-journal';
 import {ApiFailure} from '../integration/web-api-client';
-export function CaseCreatePanel({patient,model,language}:{patient:ClinicPatient|null;model:ConnectedPatientSession;language:'ar'|'en'}) {
+export function CaseCreatePanel({patient,model,language,onCreated}:{patient:ClinicPatient|null;model:ConnectedPatientSession;language:'ar'|'en';onCreated?:()=>void}) {
  const ar=language==='ar';const [summary,setSummary]=useState('');const [pending,setPending]=useState(false);const [outcome,setOutcome]=useState<CaseOutcome|null>(null);const [notice,setNotice]=useState('');const [operation,setOperation]=useState<string|null>(null);
  const busy=useRef(false),generation=useRef(0),intent=useRef<CaseIntent|null>(null),journal=useRef<CaseJournal|null>(null);
  const [view,setView]=useState(model.getSnapshot());
@@ -25,7 +25,7 @@ export function CaseCreatePanel({patient,model,language}:{patient:ClinicPatient|
    if(g!==generation.current)return;
    const result=mode==='recover'?await api.recover(id,session.session.csrf):await api.create(intent.current??(()=>{throw Error('Original intent unavailable');})(),session.session.csrf);
    if(g!==generation.current)return;
-   setOutcome(result);setNotice(result.status==='UNKNOWN'?'unknown':'');
+   setOutcome(result);setNotice(result.status==='UNKNOWN'?'unknown':'');if(result.status==='COMMITTED')onCreated?.();
   }catch(e){if(g===generation.current){setNotice(e instanceof ApiFailure?e.kind:'storage');if(e instanceof ApiFailure&&e.status===401)await model.refresh();}}
   finally{busy.current=false;setPending(false);}
  }

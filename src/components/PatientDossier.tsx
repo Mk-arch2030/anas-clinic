@@ -132,17 +132,17 @@ export const PatientDossier: React.FC<PatientDossierProps> = ({
             </div>
           </div>
 
-          {/* Quick Case Summary Stats */}
-          <div className="flex items-center gap-3 theme-surface-input p-3 rounded-lg border theme-border text-xs">
+          {/* Quick Case Summary Stats: browser-demo counters only. Against the server the cases and visits live in the connected panels above. */}
+          {!clinicalUnavailable && <div className="flex items-center gap-3 theme-surface-input p-3 rounded-lg border theme-border text-xs">
             <div className="text-center px-3 border-r theme-border rtl:border-r-0 rtl:border-l">
               <span className="theme-text-muted block">Total Cases</span>
               <strong className="text-base font-mono theme-text-primary">{clinicalUnavailable ? "—" : cases.length}</strong>
             </div>
             <div className="text-center px-3">
               <span className="theme-text-muted block">Cumulative Visits</span>
-              <strong className="text-base font-mono text-[color:var(--theme-status-active)]">{clinicalUnavailable ? "—" : visits.length}</strong>
+              <strong className="text-base font-mono text-[color:var(--theme-status-active)]">{visits.length}</strong>
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* Known Allergies Highlight */}
@@ -155,8 +155,9 @@ export const PatientDossier: React.FC<PatientDossierProps> = ({
         )}
       </div>
 
-      {/* Dossier Navigation Tabs */}
-      <div className="flex p-1 theme-surface border theme-border rounded-xl">
+      {/* Dossier Navigation Tabs. Against the server this file shows identity and past history only: cases and
+          visits are the connected panels above, so the demo tabs would only offer dashes. */}
+      {!clinicalUnavailable && <div className="flex p-1 theme-surface border theme-border rounded-xl">
         <button
           type="button"
           onClick={() => setActiveTab('CASES')}
@@ -193,12 +194,11 @@ export const PatientDossier: React.FC<PatientDossierProps> = ({
           }`}
         >
           <History className="w-4 h-4" />
-          <span>{t.longitudinalTimelineTab} ({clinicalUnavailable ? "—" : visits.length})</span>
+          <span>{t.longitudinalTimelineTab} ({visits.length})</span>
         </button>
-      </div>
+      </div>}
 
       {/* TAB 1: CLINICAL CASES & ENCOUNTERS */}
-      {clinicalUnavailable && activeTab !== 'PAST_HISTORY' && <p role="status" className="theme-surface border theme-border rounded-xl p-6">{language === 'ar' ? 'الحالات والزيارات والسجل السريري لم تتصل بالخادم بعد.' : 'Cases, visits and clinical history are not connected to the server yet.'}</p>}
       {activeTab === 'CASES' && !clinicalUnavailable && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Cases Column */}
