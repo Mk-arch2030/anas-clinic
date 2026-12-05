@@ -330,7 +330,9 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
 
   // Family-form rail: the destinations are numbered in words. The numbers come from what is actually offered,
   // so the connected build numbers its six destinations 01..06 and the browser demo numbers its seven.
-  const rail: string[] = protectedMode ? ['INTAKE', 'DOSSIER', 'CONSULTATION', 'DIRECTORY', 'STAFF', 'SYSTEM'] : ['CENSUS', 'INTAKE', 'DOSSIER', 'CONSULTATION', 'DIRECTORY', 'STAFF', 'SYSTEM'];
+  // The Doctor chose seven destinations, in this order, for the connected build too: the day register
+  // is destination 01 again. The rail is the same list in both modes so the numbers never move.
+  const rail: string[] = ['CENSUS', 'INTAKE', 'DOSSIER', 'CONSULTATION', 'DIRECTORY', 'STAFF', 'SYSTEM'];
   const num = (id: string) => String(Math.max(1, rail.indexOf(id) + 1)).padStart(2, '0');
 
   return (
@@ -362,10 +364,10 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
       <nav className="no-print border-b theme-border theme-surface">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ul className="flex flex-col gap-1 py-2">
-            {/* The daily census is the browser-demo panel: it counts the local store, which holds nothing against
-                the server, and it renders dashes and "visit data not available" there. Against the server it is
-                not offered at all; the live day is the counter (nurse) and the patient file (doctor). */}
-            {!protectedMode && <button
+            {/* Destination 01: the day register. In connected mode the panel has no server read for the day's
+                visits yet, so its counters render a dash and the list says the data is not available from the
+                server, rather than a zero it cannot stand behind. */}
+            <button
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('CENSUS')}
@@ -378,9 +380,9 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
               <CalendarDays className="w-4 h-4" />
               <span className="font-mono text-[10px] opacity-60">{num('CENSUS')}</span><span>{t.tabDailyCensus}</span>
               <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[color:var(--theme-action-primary)]/10 text-[color:var(--theme-text-technical)]">
-                {dailyVisits.length}
+                {protectedMode ? '—' : dailyVisits.length}
               </span>
-            </button>}
+            </button>
 
             <button
               type="button"
@@ -502,8 +504,10 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
         <Suspense fallback={null}>
         {protectedMode && sessionNotice?.(language)}
         {failure && <p role="alert" className="theme-status-danger mb-4">{failureMessages[failure]?.[language === 'ar' ? 0 : 1] ?? (language === 'ar' ? 'تعذر إتمام الطلب.' : 'Request did not complete.')}</p>}
-        {activeTab === 'CENSUS' && !protectedMode && (
-          <fieldset disabled={clinicalUnavailable}>
+        {activeTab === 'CENSUS' && (
+          // No disabled fieldset around the panel: against the server the day register has no visits to act on,
+          // so its rows do not render at all, and the one live control (go to intake) must stay usable.
+          <fieldset>
           <DailyCensus
             unavailable={clinicalUnavailable}
             visits={dailyVisits}

@@ -22,8 +22,9 @@ test('one original registration surface, all original navigation, no internal lo
  assert.equal((html.match(/type="date"/g)??[]).length,1);
  assert.ok(html.includes('Cholecystectomy'));assert.ok(html.includes('Penicillin'));assert.ok(html.includes('Engineer'));
  assert.ok(!html.includes('Server patients'));assert.ok(!html.includes('مرضى الخادم'));assert.ok(!html.includes('type="password"'));assert.ok(!html.includes('CPN-1001'));
- for(const text of ['استقبال وتسجيل المرضى','دليل المرضى الشامل'])assert.ok(html.includes(text));
- assert.ok(!html.includes('سجل اليوم والزيارات'),'the browser-demo census tab is not offered against the server');
+ // The Doctor chose seven destinations against the server too, the day register first.
+ for(const text of ['سجل اليوم والزيارات','استقبال وتسجيل المرضى','دليل المرضى الشامل'])assert.ok(html.includes(text));
+ assert.ok(html.includes('01'),'the day register carries the number 01');
  assert.equal(b.getCurrentClinicDay(),null);assert.deepEqual(b.getState().patients,[]);m.dispose();
 });
 test('server lookup preserves identity and history, returns no wrong patient or invented registration date',async()=>{
@@ -715,8 +716,15 @@ test('connected case and arrival panels render in the patient file tab only; rem
     assert.ok(document.querySelector('[data-testid="staff-management"]'));
     assert.ok(document.querySelector('[aria-label="صلاحيات الممرض"]'), 'grants box lives in the staff tab');
     assert.ok(document.body.textContent!.includes('سلطات سيادية'), 'sovereign limits shown');
-    // Every other tab: no panels.
-    assert.ok(!document.body.textContent!.includes('سجل اليوم والزيارات'), 'the browser-demo census tab is not offered against the server');
+    // Destination 01 is the day register, offered against the server as well. It has no server read for the
+    // day's visits yet, so every counter renders a dash: never a zero the screen cannot stand behind.
+    assert.equal(navButtons.length, 7, 'seven destinations against the server');
+    assert.ok(navButtons[0].textContent!.startsWith('01'), 'the day register is destination 01');
+    assert.ok(navButtons[0].textContent!.includes('سجل اليوم والزيارات'));
+    assert.ok(navButtons[6].textContent!.startsWith('07'), 'the system instructions are destination 07');
+    await click('سجل اليوم والزيارات');
+    assert.ok(document.body.textContent!.includes('بيانات الزيارات غير متاحة من الخادم بعد'), 'the day register says the visits are not on the server yet');
+    assert.ok(!document.body.textContent!.includes('0 الزيارات المسجلة'), 'the day register never shows a zero it cannot stand behind');
     for (const label of ['استقبال وتسجيل المرضى', 'دليل المرضى الشامل']) {
       await click(label);
       assert.equal(document.querySelector('[data-testid="case-panel"]'), null, label);

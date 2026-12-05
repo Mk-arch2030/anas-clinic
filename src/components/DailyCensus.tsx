@@ -91,7 +91,9 @@ export const DailyCensus: React.FC<DailyCensusProps> = ({
           className="flex items-center gap-2 px-4 py-2 theme-action-primary hover:brightness-110 theme-text-primary rounded-lg text-xs font-semibold transition-colors shadow-xs shrink-0"
         >
           <UserPlus className="w-4 h-4" />
-          <span>{t.startVisitForPatient}</span>
+          {/* Against the server there is no patient in hand yet, so the banner offers the intake destination,
+              not a visit for a patient the screen cannot name. */}
+          <span>{unavailable ? t.tabPatientIntake : t.startVisitForPatient}</span>
         </button>
       </div>
 

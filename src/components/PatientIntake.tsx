@@ -218,7 +218,7 @@ export const PatientIntake: React.FC<PatientIntakeProps> = ({
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Mode Selector Segmented Tabs */}
-      <div className="flex p-1 theme-surface border theme-border rounded-xl">
+      <div className="flex flex-col sm:flex-row gap-1 sm:gap-0 p-1 theme-surface border theme-border rounded-xl">
         <button
           type="button"
           disabled={pending}
@@ -227,7 +227,7 @@ export const PatientIntake: React.FC<PatientIntakeProps> = ({
             setIntakeSuccessPatient(null);
             setArrivalSuccess(false);
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-semibold transition-all ${
+          className={`w-full sm:flex-1 min-w-0 flex items-center justify-center gap-2 px-2 py-2.5 rounded-lg text-xs font-semibold text-center transition-all ${
             mode === 'NEW'
               ? 'theme-action-primary text-white shadow-xs'
               : 'theme-text-muted hover:theme-text-secondary'
@@ -245,7 +245,7 @@ export const PatientIntake: React.FC<PatientIntakeProps> = ({
             setIntakeSuccessPatient(null);
             setArrivalSuccess(false);
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-semibold transition-all ${
+          className={`w-full sm:flex-1 min-w-0 flex items-center justify-center gap-2 px-2 py-2.5 rounded-lg text-xs font-semibold text-center transition-all ${
             mode === 'LOOKUP'
               ? 'theme-action-primary text-white shadow-xs'
               : 'theme-text-muted hover:theme-text-secondary'

@@ -93,9 +93,11 @@
   --theme-text-technical: #0f766e;
 
   --theme-border: #cbd5e1;
-  --theme-border-focus: #2563eb;
+  --theme-border-focus: #14b8a6;
 
-  --theme-action-primary: #2563eb;
+  /* One clinic accent in both themes: the clinic's own teal, the same colour the certified sheet
+     and the dark theme carry. The light theme used to be blue, which read as a second identity. */
+  --theme-action-primary: #0d9488;
   --theme-action-secondary: #475569;
   --theme-action-destructive: #be123c;
 
@@ -103,10 +105,10 @@
   --theme-status-warning: #d97706;
   --theme-status-danger: #e11d48;
   --theme-status-info: #4f46e5;
-  --theme-status-active: #2563eb;
+  --theme-status-active: #0d9488;
 
-  --theme-authority: #2563eb;
-  --theme-focus: #2563eb;
+  --theme-authority: #0d9488;
+  --theme-focus: #14b8a6;
 
   --theme-radius: 0.75rem;
   --theme-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
