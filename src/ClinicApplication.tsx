@@ -356,7 +356,10 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
       <nav className="no-print border-b theme-border theme-surface sticky top-[73px] z-30 backdrop-blur-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2">
-            <button
+            {/* The daily census is the browser-demo panel: it counts the local store, which holds nothing against
+                the server, and it renders dashes and "visit data not available" there. Against the server it is
+                not offered at all; the live day is the counter (nurse) and the patient file (doctor). */}
+            {!protectedMode && <button
               type="button"
               disabled={blocked}
               onClick={() => setActiveTab('CENSUS')}
@@ -368,10 +371,10 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
             >
               <CalendarDays className="w-4 h-4" />
               <span>{t.tabDailyCensus}</span>
-              {!protectedMode && <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[color:var(--theme-action-primary)]/10 text-[color:var(--theme-text-technical)]">
+              <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[color:var(--theme-action-primary)]/10 text-[color:var(--theme-text-technical)]">
                 {dailyVisits.length}
-              </span>}
-            </button>
+              </span>
+            </button>}
 
             <button
               type="button"
@@ -493,7 +496,7 @@ export function ClinicApplication({ boundary, casePanel, sessionNotice, director
         <Suspense fallback={null}>
         {protectedMode && sessionNotice?.(language)}
         {failure && <p role="alert" className="theme-status-danger mb-4">{failureMessages[failure]?.[language === 'ar' ? 0 : 1] ?? (language === 'ar' ? 'تعذر إتمام الطلب.' : 'Request did not complete.')}</p>}
-        {activeTab === 'CENSUS' && (
+        {activeTab === 'CENSUS' && !protectedMode && (
           <fieldset disabled={clinicalUnavailable}>
           <DailyCensus
             unavailable={clinicalUnavailable}

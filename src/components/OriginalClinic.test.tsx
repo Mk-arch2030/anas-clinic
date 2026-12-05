@@ -22,7 +22,8 @@ test('one original registration surface, all original navigation, no internal lo
  assert.equal((html.match(/type="date"/g)??[]).length,1);
  assert.ok(html.includes('Cholecystectomy'));assert.ok(html.includes('Penicillin'));assert.ok(html.includes('Engineer'));
  assert.ok(!html.includes('Server patients'));assert.ok(!html.includes('مرضى الخادم'));assert.ok(!html.includes('type="password"'));assert.ok(!html.includes('CPN-1001'));
- for(const text of ['سجل اليوم والزيارات','استقبال وتسجيل المرضى','دليل المرضى الشامل'])assert.ok(html.includes(text));
+ for(const text of ['استقبال وتسجيل المرضى','دليل المرضى الشامل'])assert.ok(html.includes(text));
+ assert.ok(!html.includes('سجل اليوم والزيارات'),'the browser-demo census tab is not offered against the server');
  assert.equal(b.getCurrentClinicDay(),null);assert.deepEqual(b.getState().patients,[]);m.dispose();
 });
 test('server lookup preserves identity and history, returns no wrong patient or invented registration date',async()=>{
@@ -715,7 +716,8 @@ test('connected case and arrival panels render in the patient file tab only; rem
     assert.ok(document.querySelector('[aria-label="صلاحيات الممرض"]'), 'grants box lives in the staff tab');
     assert.ok(document.body.textContent!.includes('سلطات سيادية'), 'sovereign limits shown');
     // Every other tab: no panels.
-    for (const label of ['سجل اليوم والزيارات', 'استقبال وتسجيل المرضى', 'دليل المرضى الشامل']) {
+    assert.ok(!document.body.textContent!.includes('سجل اليوم والزيارات'), 'the browser-demo census tab is not offered against the server');
+    for (const label of ['استقبال وتسجيل المرضى', 'دليل المرضى الشامل']) {
       await click(label);
       assert.equal(document.querySelector('[data-testid="case-panel"]'), null, label);
       assert.equal(document.querySelector('[aria-label="صلاحيات الممرض"]'), null, label);
