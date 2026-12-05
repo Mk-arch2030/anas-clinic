@@ -43,7 +43,13 @@ function registerExitRoutes(scope, { auth, cookieToken }) {
       const saved = (await client.query('SELECT 1 FROM vip_clinical.visit_consultations WHERE visit_id=$1', [body.visitId])).rows.length;
       if (saved !== 1) throw new AuthError(409);
       const at = new Date((await client.query('SELECT clock_timestamp() AS t')).rows[0].t).toISOString();
-      const moved = await client.query(`UPDATE vip_clinical.visits SET encounter_status='EXITED' WHERE visit_id=$1 AND encounter_status='WITH_DOCTOR' RETURNING visit_id`, [body.visitId]);
+      // Owner decision (Dec 5): an Exit without an authorized prescription must not dead-end the day, so the
+      // Visit releases its day slot when nothing is authorized (migration 023). A Visit that carries an
+      // authorized prescription keeps the slot; a replacement is refused. Authorization of a first-version
+      // draft is impossible after Exit, so this answer cannot change later.
+      const authorized = (await client.query(`SELECT 1 FROM vip_clinical.prescriptions p
+        JOIN vip_clinical.prescription_authorizations a ON a.prescription_id=p.prescription_id WHERE p.visit_id=$1 LIMIT 1`, [body.visitId])).rows.length === 1;
+      const moved = await client.query(`UPDATE vip_clinical.visits SET encounter_status='EXITED', blocks_replacement=$2 WHERE visit_id=$1 AND encounter_status='WITH_DOCTOR' RETURNING visit_id`, [body.visitId, authorized]);
       if (moved.rows.length !== 1) throw new AuthError(409);
       const authority = actor.role === 'Doctor' ? 'DOCTOR' : 'NURSE_EXIT_GRANT';
       await client.query('INSERT INTO vip_clinical.visit_exits (visit_id,exited_by,exited_at,authority,meaning_fingerprint) VALUES ($1,$2,$3,$4,$5)', [body.visitId, actorId, at, authority, fp]);

@@ -10,7 +10,10 @@ function harness(role, caps, o = {}) {
     if (/FROM vip_clinical\.operation_receipts/.test(sql)) return { rows: st.receipts.filter(r => r.operation_id === p[1]) };
     if (/FROM public\.clinic_days/.test(sql)) return { rows: o.days ?? [{ clinic_day_id: 'CD1' }] };
     if (/FROM vip_clinical\.arrivals/.test(sql)) return { rows: o.noArrival ? [] : [{ arrival_id: AR, patient_id: P, clinic_day_id: o.arrivalDay ?? 'CD1', arrival_condition: 'Moderately Unwell', patient_words: 'جاي بصداع' }] };
-    if (/^SELECT visit_id FROM vip_clinical\.visits/.test(sql.trim())) return { rows: o.dayVisit || st.visits ? [{ visit_id: 'v0' }] : [] };
+    if (/^SELECT visit_id FROM vip_clinical\.visits/.test(sql.trim())) {
+      // The real query only returns the Visit that still holds the Case's day slot (migration 023).
+      const slot = o.dayVisit ? [{ visit_id: 'v0', blocks_replacement: o.dayVisitBlocks !== false }] : (st.visits ? [{ visit_id: 'v0', blocks_replacement: true }] : []);
+      return { rows: /blocks_replacement/.test(sql) ? slot.filter(r => r.blocks_replacement) : slot }; }
     if (/FROM vip_clinical\.visit_arrivals/.test(sql)) return { rows: o.used || st.used ? [{ visit_id: 'v' }] : [] };
     if (/FROM vip_clinical\.cases/.test(sql)) return { rows: o.noCase ? [] : [{ case_id: C, patient_id: o.casePatient ?? P, lifecycle: o.lifecycle ?? 'OPEN', lifecycle_version: 0 }] };
     if (/^INSERT INTO vip_clinical\.visits/.test(sql.trim())) { st.visits++; st.insert = p; return { rows: [{ visit_id: p[0], recorded_at: new Date(0) }] }; }
@@ -60,4 +63,14 @@ test('pending and open-case reads are Doctor-only; a Nurse is refused even with 
 test('same Case and Clinic Day continues the existing Visit: a second start under a new operation and arrival is refused 409; one Visit is written', async () => {
   const h = harness('Doctor', []); assert.equal((await h.call(body())).status, 'COMMITTED');
   assert.equal(await code(h.call(body({ operationId: 'a6000000-0000-4600-8600-0000000000d2' }))), 409); assert.equal(h.st.visits, 1);
+});
+
+test('an EXITED Visit without an authorized prescription releases the day slot, so a replacement Visit starts; one that holds the slot still refuses', async () => {
+  // The read model carries blocksReplacement so the screen can offer the replacement without guessing.
+  const free = harness('Doctor', [], { dayVisit: true, dayVisitBlocks: false });
+  const r = await free.call(body());
+  assert.equal(r.status, 'COMMITTED'); assert.equal(free.st.visits, 1); assert.equal(r.result.encounterStatus, 'AWAITING_DOCTOR');
+  // Held slot (a live Visit, or an Exit that carries an authorized prescription) still refuses with nothing written.
+  const held = harness('Doctor', [], { dayVisit: true, dayVisitBlocks: true });
+  assert.equal(await code(held.call(body())), 409); assert.equal(held.st.visits, 0);
 });

@@ -14,7 +14,7 @@ const U=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const CSRF='A'.repeat(43);
 const patient={patientId:U(2),clinicPatientNumber:'CPN-7',name:'Synthetic',dateOfBirth:null,profession:'',phone:'000',gender:'Male' as const,pastHistory:null,registeredAt:null};
 const json=(o:unknown)=>new Response(JSON.stringify(o),{headers:{'Content-Type':'application/json'}});
-const visit={visitId:U(4),encounterStatus:'AWAITING_DOCTOR',startedBy:U(5),arrivalCondition:'Normal',patientWords:'cough',startedAt:'t'};
+const visit={visitId:U(4),encounterStatus:'AWAITING_DOCTOR',blocksReplacement:true,startedBy:U(5),arrivalCondition:'Normal',patientWords:'cough',startedAt:'t'};
 async function mountDoctor(role:'Doctor'|'Nurse'){
  const api={session:async()=>({actorIdentityReference:U(9),role,lifecycle:'ACTIVE',csrf:CSRF}),logout:async()=>{}} as unknown as WebApi;
  const model=new ConnectedPatientSession(api);await model.refresh();const root=createRoot(document.getElementById('root')!);
@@ -22,6 +22,42 @@ async function mountDoctor(role:'Doctor'|'Nurse'){
  return {close:async()=>{await act(async()=>root.unmount());model.dispose();}};
 }
 async function click(text:string){const b=[...document.querySelectorAll('button')].find(b=>b.textContent===text);assert.ok(b,text);await act(async()=>b.click());}
+test('DOM only: a Visit that exited without an authorized prescription frees the day slot, so a replacement Visit can start from a new arrival',async()=>{
+ const previous=globalThis.fetch;const posts:{url:string;body:any}[]=[];
+ const exitedNoRx={...visit,encounterStatus:'EXITED',blocksReplacement:false};
+ globalThis.fetch=async(url,o)=>{const u=String(url);
+  if(o?.method==='POST'){posts.push({url:u,body:JSON.parse(String(o.body))});
+   return json({status:'COMMITTED',result:{visitId:U(6),caseId:U(3),clinicDayId:'D',encounterStatus:'AWAITING_DOCTOR',startedBy:U(9),startedAt:'t'}});}
+  if(u==='/arrivals/pending')return json({arrivals:[{arrivalId:U(7),patientId:U(2),patientName:'Synthetic',patientNumber:'CPN-7',arrivalCondition:'Normal',patientWords:'cough',recordedAt:'t'}]});
+  if(u.endsWith('/consultation'))return new Response('{}',{status:404,headers:{'Content-Type':'application/json'}});
+  return json({cases:[{caseId:U(3),problemSummary:'Synthetic case',createdAt:'t',visitToday:exitedNoRx}]});};
+ const h=await mountDoctor('Doctor');try{
+  const sel=document.querySelector('select')!;
+  assert.ok([...sel.options].some(o=>o.textContent!.includes('exited without an authorized prescription')));
+  await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype,'value')!.set!.call(sel,U(3));sel.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});
+  await click('Start visit');
+  assert.equal(posts.length,1);assert.equal(posts[0].url,'/visits/start');
+  assert.equal(posts[0].body.caseId,U(3));
+ }finally{await h.close();globalThis.fetch=previous;}
+});
+test('DOM only: a Visit that exited WITH an authorized prescription keeps the day slot and Start visit stays locked',async()=>{
+ const previous=globalThis.fetch;const posts:{url:string;body:any}[]=[];
+ const exitedWithRx={...visit,encounterStatus:'EXITED',blocksReplacement:true};
+ globalThis.fetch=async(url,o)=>{const u=String(url);
+  if(o?.method==='POST'){posts.push({url:u,body:JSON.parse(String(o.body))});return json({status:'COMMITTED',result:{}});}
+  if(u==='/arrivals/pending')return json({arrivals:[{arrivalId:U(7),patientId:U(2),patientName:'Synthetic',patientNumber:'CPN-7',arrivalCondition:'Normal',patientWords:'cough',recordedAt:'t'}]});
+  if(u.endsWith('/consultation'))return new Response('{}',{status:404,headers:{'Content-Type':'application/json'}});
+  return json({cases:[{caseId:U(3),problemSummary:'Synthetic case',createdAt:'t',visitToday:exitedWithRx}]});};
+ const h=await mountDoctor('Doctor');try{
+  const sel=document.querySelector('select')!;
+  assert.ok([...sel.options].some(o=>o.textContent!.includes('visit today')));
+  await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype,'value')!.set!.call(sel,U(3));sel.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});
+  const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Start visit') as HTMLButtonElement;
+  assert.equal(b.disabled,true);
+  await act(async()=>b.click());
+  assert.equal(posts.length,0);
+ }finally{await h.close();globalThis.fetch=previous;}
+});
 test('DOM only: Doctor panel starts the encounter once on a double click, sends a UUID operation id and records no clinical content',async()=>{
  const previous=globalThis.fetch;const posts:{url:string;body:any}[]=[];let release!:()=>void;
  globalThis.fetch=async(url,o)=>{const u=String(url);

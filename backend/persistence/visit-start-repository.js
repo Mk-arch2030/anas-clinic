@@ -15,8 +15,11 @@ class VisitStartRepository {
   async arrivalUsed(arrivalId) {
     return (await this.client.query('SELECT visit_id FROM vip_clinical.visit_arrivals WHERE arrival_id=$1', [arrivalId])).rows[0];
   }
+  // The Visit that holds this Case's day slot. A Visit releases the slot when it is CANCELLED, or when it
+  // EXITED without an authorized prescription (migration 023, owner decision Dec 5): that patient is not left
+  // with a dead end, and a replacement Visit is a new row with its own unused arrival.
   async caseDayVisit(caseId, clinicDayId) {
-    return (await this.client.query('SELECT visit_id FROM vip_clinical.visits WHERE case_id=$1 AND clinic_day_id=$2 AND encounter_status <> \'CANCELLED\'', [caseId, clinicDayId])).rows[0];
+    return (await this.client.query('SELECT visit_id FROM vip_clinical.visits WHERE case_id=$1 AND clinic_day_id=$2 AND encounter_status <> \'CANCELLED\' AND blocks_replacement', [caseId, clinicDayId])).rows[0];
   }
   async openCase(caseId) {
     return (await this.client.query(`SELECT case_id, patient_id, lifecycle, lifecycle_version

@@ -51,6 +51,9 @@ function CancelledVisitsList({ api, patientId, refresh, ar }: { api: { cancelled
         <div>{ar ? 'الوقت: ' : 'At: '}<bdi dir="ltr">{clinicTime(r.cancelledAt, ar)}</bdi></div>
         <div>{ar ? 'حالتها قبل الإلغاء: ' : 'Status before cancelling: '}{r.statusBefore === 'WITH_DOCTOR' ? (ar ? 'مع الطبيب' : 'With the Doctor') : (ar ? 'بانتظار الطبيب' : 'Awaiting the Doctor')}</div></details></li>)}</ul>}</section>;
 }
+// A Case's day slot is held while its Visit today is live, or ended by Exit WITH an authorized prescription.
+// A cancelled Visit, or an Exit with no authorized prescription, leaves the slot free (migration 023).
+const slotHeld = (c?: OpenCase | null) => !!c?.visitToday && c.visitToday.encounterStatus !== 'CANCELLED' && c.visitToday.blocksReplacement !== false;
 export function ArrivalVisitPanel({ patient, model, language, refresh = 0 }: { patient: ClinicPatient | null; model: ConnectedPatientSession; language: 'ar' | 'en'; refresh?: number }) {
   const ar = language === 'ar'; const api = useRef(createWorkflowApi(window.location.origin)).current;
   const [grade, setGrade] = useState<ArrivalGrade>('Normal'); const [words, setWords] = useState('');
@@ -123,12 +126,12 @@ export function ArrivalVisitPanel({ patient, model, language, refresh = 0 }: { p
       : <>
         <label className="block text-sm">{ar ? 'الحالة التي تبدأ فيها الزيارة' : 'Case for the visit'}
           <select value={picked} onChange={e => setPicked(e.target.value)} className="block border rounded p-1 mt-1"><option value="">{ar ? '— اختر حالة —' : '— choose a case —'}</option>
-            {cases.map(c => <option key={c.caseId} value={c.caseId}>{c.problemSummary.slice(0, 60)}{c.visitToday ? (c.visitToday.encounterStatus === 'CANCELLED' ? (ar ? ' — زيارة ملغاة اليوم' : ' — cancelled visit today') : (ar ? ' — لها زيارة اليوم' : ' — visit today')) : ''}</option>)}</select></label>
+            {cases.map(c => <option key={c.caseId} value={c.caseId}>{c.problemSummary.slice(0, 60)}{c.visitToday ? (c.visitToday.encounterStatus === 'CANCELLED' ? (ar ? ' — زيارة ملغاة اليوم' : ' — cancelled visit today') : !c.visitToday.blocksReplacement ? (ar ? ' — خرجت من غير روشتة معتمدة' : ' — exited without an authorized prescription') : (ar ? ' — لها زيارة اليوم' : ' — visit today')) : ''}</option>)}</select></label>
 
         {cases.length === 0 && <p className="text-sm">{ar ? 'لا توجد حالة مفتوحة. أنشئ الحالة أولًا.' : 'No open case. Create the case first.'}</p>}
         <ul className="space-y-2 mt-2">{mine.map(a => <li key={a.arrivalId} className="border rounded p-2 text-sm">
           <div><b>{ar ? GRADE_AR[a.arrivalCondition] : a.arrivalCondition}</b> — {a.patientWords}</div>
-          <button type="button" disabled={busy || !picked || (!!cases.find(c => c.caseId === picked)?.visitToday && cases.find(c => c.caseId === picked)?.visitToday?.encounterStatus !== 'CANCELLED')} onClick={() => void start(a)} className={PRIMARY}>{ar ? 'ابدأ الزيارة' : 'Start visit'}</button></li>)}</ul></>}
+          <button type="button" disabled={busy || !picked || slotHeld(cases.find(c => c.caseId === picked))} onClick={() => void start(a)} className={PRIMARY}>{ar ? 'ابدأ الزيارة' : 'Start visit'}</button></li>)}</ul></>}
     {cases.filter(c => c.visitToday).map(c => { const v = c.visitToday!; return <div key={c.caseId} role="status" className="border rounded p-2 mt-3 text-sm"><strong>{ar ? 'لهذه الحالة زيارة بدأت اليوم' : 'This case has a visit today'}: {c.problemSummary.slice(0, 40)}</strong>
       <div>{ar ? 'الحالة: ' : 'Status: '}{v.encounterStatus === 'AWAITING_DOCTOR' ? (ar ? 'بانتظار الطبيب' : 'Awaiting the Doctor') : v.encounterStatus === 'WITH_DOCTOR' ? (ar ? 'مع الطبيب' : 'With the Doctor') : v.encounterStatus === 'EXITED' ? (ar ? 'خرج المريض' : 'Exited') : v.encounterStatus === 'CANCELLED' ? (ar ? 'ملغاة' : 'Cancelled') : v.encounterStatus} · {ar ? GRADE_AR[v.arrivalCondition] : v.arrivalCondition}</div><div>{v.patientWords}</div>{v.encounterStatus === 'CANCELLED' && <CancellationHistory api={api} visitId={v.visitId} ar={ar} />}
       {(v.encounterStatus === 'AWAITING_DOCTOR' || v.encounterStatus === 'WITH_DOCTOR') && (cancelFor === v.visitId

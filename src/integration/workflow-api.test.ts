@@ -13,10 +13,14 @@ test('Doctor parsers accept exactly the contract and reject extra keys, bad grad
   assert.throws(() => parsePending({ arrivals: [{ ...p, age: 3 }] }));
   const c = { caseId: U(3), problemSummary: 's', createdAt: 't', visitToday: null };
   assert.equal(parseOpenCases({ cases: [c] })[0].visitToday, null);
-  const v = { visitId: U(4), encounterStatus: 'AWAITING_DOCTOR', startedBy: U(5), arrivalCondition: 'Normal', patientWords: 'w', startedAt: 't' };
+  const v = { visitId: U(4), encounterStatus: 'AWAITING_DOCTOR', blocksReplacement: true, startedBy: U(5), arrivalCondition: 'Normal', patientWords: 'w', startedAt: 't' };
   assert.equal(parseOpenCases({ cases: [{ ...c, visitToday: v }] })[0].visitToday?.visitId, U(4));
   assert.throws(() => parseOpenCases({ cases: [{ ...c, visitToday: { ...v, encounterStatus: 'BOGUS' } }] }));
   assert.equal(parseOpenCases({ cases: [{ ...c, visitToday: { ...v, encounterStatus: 'WITH_DOCTOR' } }] })[0].visitToday?.encounterStatus, 'WITH_DOCTOR');
+  // blocksReplacement is part of the contract: a Visit that exited without an authorized prescription carries false.
+  assert.equal(parseOpenCases({ cases: [{ ...c, visitToday: { ...v, encounterStatus: 'EXITED', blocksReplacement: false } }] })[0].visitToday?.blocksReplacement, false);
+  const { blocksReplacement: _omit, ...noFlag } = v;
+  assert.throws(() => parseOpenCases({ cases: [{ ...c, visitToday: noFlag }] }));
   const e = { visitId: U(4), caseId: U(3), clinicDayId: 'D', encounterStatus: 'WITH_DOCTOR', startedBy: U(5), startedAt: 't' };
   assert.equal(parseEncounterStarted({ status: 'COMMITTED', result: e }).encounterStatus, 'WITH_DOCTOR');
   assert.throws(() => parseEncounterStarted({ status: 'COMMITTED', result: { ...e, encounterStatus: 'AWAITING_DOCTOR' } }));

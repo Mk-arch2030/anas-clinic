@@ -27,11 +27,12 @@ function registerCaseListRoute(scope, { auth, cookieToken }) {
     return auth.withAuthorized(cookieToken(request.headers.cookie), 'CASE_LIST_READ', undefined, async ({ client }) => {
       const open = (await new ClinicalReadRepository(client).casesForPatient(patientId)).filter(c => c.lifecycle === 'OPEN');
       // Read-only view of the current Visit started today (the non-cancelled one; if only cancelled Visits exist, the latest cancelled one) (Clinic Day OPEN) for each case. Not a consultation and no clinical write.
-      const today = open.length ? (await client.query(`SELECT v.visit_id, v.case_id, v.encounter_status, v.type_confirmed_by, v.arrival_condition, v.current_complaint, v.recorded_at
+      // blocksReplacement tells the screen whether that Visit still holds the day slot: FALSE means it exited without an authorized prescription, so a replacement can start.
+      const today = open.length ? (await client.query(`SELECT v.visit_id, v.case_id, v.encounter_status, v.blocks_replacement, v.type_confirmed_by, v.arrival_condition, v.current_complaint, v.recorded_at
         FROM vip_clinical.visits v JOIN public.clinic_days d ON d.clinic_day_id=v.clinic_day_id AND d.status='OPEN' WHERE v.case_id = ANY($1::uuid[]) ORDER BY (v.encounter_status = 'CANCELLED') DESC, v.recorded_at, v.visit_id`, [open.map(c => c.case_id)])).rows : [];
       return { cases: open.map(c => { const v = today.filter(x => x.case_id === c.case_id).pop();
         return { caseId: c.case_id, problemSummary: c.problem_summary, createdAt: c.created_at,
-          visitToday: v ? { visitId: v.visit_id, encounterStatus: v.encounter_status, startedBy: v.type_confirmed_by, arrivalCondition: v.arrival_condition, patientWords: v.current_complaint, startedAt: new Date(v.recorded_at).toISOString() } : null }; }) };
+          visitToday: v ? { visitId: v.visit_id, encounterStatus: v.encounter_status, blocksReplacement: v.blocks_replacement, startedBy: v.type_confirmed_by, arrivalCondition: v.arrival_condition, patientWords: v.current_complaint, startedAt: new Date(v.recorded_at).toISOString() } : null }; }) };
     });
   });
 }

@@ -4,7 +4,7 @@ export const ARRIVAL_GRADES = ['Normal', 'Moderately Unwell', 'Severely Unwell']
 export type ArrivalGrade = typeof ARRIVAL_GRADES[number];
 export interface ArrivalRecord { arrivalId: string; patientId: string; clinicDayId: string; arrivalCondition: ArrivalGrade; patientWords: string; recordedAt: string }
 export interface PendingArrival { arrivalId: string; patientId: string; patientName: string; patientNumber: string; arrivalCondition: ArrivalGrade; patientWords: string; recordedAt: string }
-export interface VisitToday { visitId: string; encounterStatus: string; startedBy: string; arrivalCondition: ArrivalGrade; patientWords: string; startedAt: string }
+export interface VisitToday { visitId: string; encounterStatus: string; blocksReplacement: boolean; startedBy: string; arrivalCondition: ArrivalGrade; patientWords: string; startedAt: string }
 export interface OpenCase { caseId: string; problemSummary: string; createdAt: string; visitToday: VisitToday | null }
 export interface StartedVisit { visitId: string; caseId: string; arrivalId: string; clinicDayId: string; arrivalCondition: ArrivalGrade; currentComplaint: string; encounterStatus: 'AWAITING_DOCTOR'; protectionState: 'OPEN'; startedBy: string; startedAt: string }
 const grade = (v: unknown): ArrivalGrade => { if (!(ARRIVAL_GRADES as readonly unknown[]).includes(v)) throw new Error('Invalid response'); return v as ArrivalGrade; };
@@ -26,8 +26,8 @@ export function parseOpenCases(value: unknown): OpenCase[] {
   if (Object.keys(o).length !== 1 || !Array.isArray(o.cases) || o.cases.length > 500) throw new Error('Invalid response');
   return o.cases.map(x => { const r = record(x); if (Object.keys(r).length !== 4) throw new Error('Invalid response');
     let visitToday: VisitToday | null = null;
-    if (r.visitToday !== null) { const v = record(r.visitToday); if (Object.keys(v).length !== 6 || !['AWAITING_DOCTOR', 'WITH_DOCTOR', 'EXITED', 'CANCELLED'].includes(v.encounterStatus as string)) throw new Error('Invalid response');
-      visitToday = { visitId: uuid(v.visitId), encounterStatus: v.encounterStatus as string, startedBy: uuid(v.startedBy), arrivalCondition: grade(v.arrivalCondition), patientWords: str(v.patientWords), startedAt: str(v.startedAt) }; }
+    if (r.visitToday !== null) { const v = record(r.visitToday); if (Object.keys(v).length !== 7 || !['AWAITING_DOCTOR', 'WITH_DOCTOR', 'EXITED', 'CANCELLED'].includes(v.encounterStatus as string)) throw new Error('Invalid response');
+      visitToday = { visitId: uuid(v.visitId), encounterStatus: v.encounterStatus as string, blocksReplacement: v.blocksReplacement === true, startedBy: uuid(v.startedBy), arrivalCondition: grade(v.arrivalCondition), patientWords: str(v.patientWords), startedAt: str(v.startedAt) }; }
     return { caseId: uuid(r.caseId), problemSummary: str(r.problemSummary), createdAt: str(r.createdAt), visitToday }; });
 }
 export interface OpPatient { patientId: string; name: string; patientNumber: string }
