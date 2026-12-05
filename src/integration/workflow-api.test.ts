@@ -77,3 +77,21 @@ test('C2: parseOpCounter accepts the exact shape and rejects extra keys, bad sta
   assert.throws(()=>parseOpCounter({...ok,inExam:[{...ok.inExam[0],status:'EXITED'}]}));
   assert.throws(()=>parseOpCounter({...ok,inExam:[{...ok.inExam[0],consultation:'x'}]}));
 });
+
+test('Stage C3: the Nurse registration call posts the five basic fields to /patients and reads a 201 back', async () => {
+  const { createWorkflowApi } = await import('./workflow-api');
+  const calls: { url: string; init: any }[] = [];
+  const patient = { patient_id: '00000000-0000-4000-8000-000000000001', clinic_patient_number: 'CPN-1001', name: 'Real Patient',
+    date_of_birth: '1985-04-12', profession: 'Teacher', phone: '0100', gender: 'Male', age: 40 };
+  const fetcher = async (url: any, init: any) => { calls.push({ url: String(url), init });
+    return new Response(JSON.stringify(patient), { status: 201, headers: { 'Content-Type': 'application/json' } }); };
+  const api = createWorkflowApi('https://127.0.0.1:3443', fetcher as any);
+  const saved = await api.registerPatient({ name: 'Real Patient', phone: '0100', profession: 'Teacher', gender: 'Male', dateOfBirth: '1985-04-12' }, 'A'.repeat(43));
+  assert.equal(saved.clinicPatientNumber, 'CPN-1001');
+  assert.equal(calls[0].url, '/patients');
+  assert.equal(JSON.parse(calls[0].init.body).pastHistory, undefined);
+  assert.equal(calls[0].init.headers['X-CSRF-Token'], 'A'.repeat(43));
+  // The client refuses a bad body before it leaves the screen.
+  await assert.rejects(api.registerPatient({ name: '', phone: '0100', profession: 'Teacher', gender: 'Male', dateOfBirth: '1985-04-12' }, 'A'.repeat(43)), (e: any) => e.kind === 'invalid');
+  await assert.rejects(api.registerPatient({ name: 'x', phone: '0100', profession: 'Teacher', gender: 'Male', dateOfBirth: '2999-01-01' }, 'A'.repeat(43)), (e: any) => e.kind === 'invalid');
+});

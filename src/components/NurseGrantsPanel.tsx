@@ -10,6 +10,7 @@ export const LABELS: Record<NurseCapability, { ar: string; en: string }> = {
   VISIT_START: { ar: 'بدء الزيارة', en: 'Start a visit' },
   OPERATIONAL_VIEW: { ar: 'رؤية اليوم: المرضى وعناوين الحالات والوصول المعلّق', en: 'Today\'s view: patients, case titles, pending arrivals' },
   PATIENT_PERSONAL_EDIT: { ar: 'تعديل البيانات الشخصية للمريض', en: 'Edit patient personal data' },
+  PATIENT_REGISTER: { ar: 'تسجيل مريض جديد ببيانات أساسية', en: 'Register a new patient (basic data)' },
 };
 // What each capability does today, as enforced by the server routes. Dependencies: recording an arrival needs BOTH ARRIVAL and PATIENT_DATA_RECORDING
 // (POST /arrivals); starting a visit needs VISIT_START (POST /visits/start); the Nurse screen needs OPERATIONAL_VIEW to find patients, case titles and pending arrivals.
@@ -17,11 +18,12 @@ export const LABELS: Record<NurseCapability, { ar: string; en: string }> = {
 const USE: Record<NurseCapability, { ar: string; en: string } | null> = {
   ARRIVAL: { ar: 'موصّل: لازم معاه تسجيل بيانات المريض', en: 'connected: also needs Record patient data' },
   PATIENT_DATA_RECORDING: { ar: 'مطلوب مع تسجيل الوصول فقط، ومفيش تعديل لسجل المريض (تعديل البيانات الشخصية صلاحية مستقلة)', en: 'required only for recording arrival; no patient-record editing (personal-data editing is a separate permission)' },
-  EXIT: { ar: 'موصّل: بعد حفظ الكشف ويوم مفتوح، وشاشة الممرض تعرض قائمة الخروج فقط مع رؤية اليوم', en: 'connected: needs a saved consultation and an open day; the Nurse exit list shows only together with Today\'s view' },
+  EXIT: { ar: 'موصّل: بعد حفظ الكشف ويوم مفتوح، وشاشة الممرض تعرض قائمة الخروج فقط مع رؤية اليوم', en: "connected: needs a saved consultation and an open day; the Nurse exit list shows only together with Today's view" },
   DOCTOR_NOTIFICATION: null,
-  VISIT_START: { ar: 'موصّل: شاشة الممرض بتحتاج رؤية اليوم عشان تلاقي الوصول والحالة', en: 'connected: the Nurse screen also needs Today\'s view to find the arrival and case' },
+  VISIT_START: { ar: 'موصّل: شاشة الممرض بتحتاج رؤية اليوم عشان تلاقي الوصول والحالة', en: "connected: the Nurse screen also needs Today's view to find the arrival and case" },
   OPERATIONAL_VIEW: { ar: 'موصّل: قراءة فقط', en: 'connected: read-only' },
-  PATIENT_PERSONAL_EDIT: { ar: 'موصّل (مستقل): الاسم والمهنة والتليفون والنوع وتاريخ الميلاد فقط بسبب مكتوب، داخل يوم عيادة مفتوح ولا يعمل أثناء الكشف مع الطبيب. شاشة الممرض تحتاج رؤية اليوم لاختيار المريض. السجل للطبيب فقط', en: 'connected (independent): name, profession, phone, gender and date of birth only, with a written reason, inside an open clinic day and never during the consultation. The Nurse screen needs Today\'s view to pick the patient. History is Doctor only' },
+  PATIENT_PERSONAL_EDIT: { ar: 'موصّل (مستقل): الاسم والمهنة والتليفون والنوع وتاريخ الميلاد فقط بسبب مكتوب، داخل يوم عيادة مفتوح ولا يعمل أثناء الكشف مع الطبيب. شاشة الممرض تحتاج رؤية اليوم لاختيار المريض. السجل للطبيب فقط', en: "connected (independent): name, profession, phone, gender and date of birth only, with a written reason, inside an open clinic day and never during the consultation. The Nurse screen needs Today's view to pick the patient. History is Doctor only" },
+  PATIENT_REGISTER: { ar: 'موصّل: تسجيل مريض جديد ببيانات أساسية فقط (اسم، تليفون، نوع، تاريخ ميلاد، مهنة) والتاريخ المرضي يفضل للطبيب. شاشة الممرض تحتاج رؤية اليوم عشان تلاقي المرضى، وتسجيل الوصول خطوة تانية لوحده', en: "connected: registers a new patient with basic data only (name, phone, gender, date of birth, profession); past history stays the Doctor's. The Nurse screen also needs Today's view, and recording the arrival is a separate step" },
 };
 const FAILURE: Record<string, { ar: string; en: string }> = {
   unauthorized: { ar: 'الجلسة غير معتمدة (سجّل الدخول من جديد)', en: 'session not accepted (sign in again)' },

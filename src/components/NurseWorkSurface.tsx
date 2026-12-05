@@ -13,10 +13,11 @@ const MSG: Record<string, [string, string]> = {
 // It shows patient name/CPN, case title/date and today's pending arrivals; it never shows or writes anything clinical. Personal-data edit appears only with the explicit PATIENT_PERSONAL_EDIT grant.
 // Stage C1: laid out as a counter (top numbers, tabs, patient cards, a bottom sheet for the selected patient, a bottom bar). The screen is drawn for a fully delegated nurse; a part the Doctor has
 // not delegated is hidden, or read-only. This is a convenience only: the server checks every request. If the nurse's own grants cannot be read, nothing is hidden and the server decides.
-type Cap = 'ARRIVAL' | 'PATIENT_DATA_RECORDING' | 'EXIT' | 'DOCTOR_NOTIFICATION' | 'VISIT_START' | 'OPERATIONAL_VIEW' | 'PATIENT_PERSONAL_EDIT';
+type Cap = 'ARRIVAL' | 'PATIENT_DATA_RECORDING' | 'EXIT' | 'DOCTOR_NOTIFICATION' | 'VISIT_START' | 'OPERATIONAL_VIEW' | 'PATIENT_PERSONAL_EDIT' | 'PATIENT_REGISTER';
 const CAP_LABEL: Record<Cap, [string, string]> = {
   OPERATIONAL_VIEW: ['رؤية اليوم', "Today's view"], ARRIVAL: ['تسجيل وصول المريض', 'Record patient arrival'], PATIENT_DATA_RECORDING: ['تسجيل بيانات المريض', 'Record patient data'],
-  VISIT_START: ['بدء الزيارة', 'Start a visit'], EXIT: ['تسجيل خروج المريض', 'Record patient exit'], PATIENT_PERSONAL_EDIT: ['تعديل البيانات الشخصية', 'Edit personal data'], DOCTOR_NOTIFICATION: ['إخطار الطبيب', 'Notify the Doctor'] };
+  VISIT_START: ['بدء الزيارة', 'Start a visit'], EXIT: ['تسجيل خروج المريض', 'Record patient exit'], PATIENT_PERSONAL_EDIT: ['تعديل البيانات الشخصية', 'Edit personal data'], DOCTOR_NOTIFICATION: ['إخطار الطبيب', 'Notify the Doctor'],
+  PATIENT_REGISTER: ['تسجيل مريض جديد', 'Register a new patient'] };
 const GRADE_COLOR: Record<ArrivalGrade, string> = { 'Normal': 'var(--theme-status-success)', 'Moderately Unwell': 'var(--theme-status-warning)', 'Severely Unwell': 'var(--theme-status-danger)' };
 type Tab = 'arrived' | 'inexam' | 'exit';
 export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, theme, onToggleTheme }: { view: SessionView; onSignOut: () => void; language: 'ar' | 'en'; onToggleLanguage?: () => void; theme?: 'light' | 'dark'; onToggleTheme?: () => void }) {
@@ -64,6 +65,20 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
       startOp.current = null; setDone(ar ? 'بدأت الزيارة (بانتظار الطبيب). اسمك مسجّل كمن بدأها.' : 'Visit started (awaiting the Doctor). You are recorded as who started it.'); await reload(); }
     catch (e) { fail(e); } finally { setBusy(false); }
   }
+  // Stage C3: a new patient, basic data only, under the explicit PATIENT_REGISTER grant. The past history is the Doctor's and is never sent from here.
+  const EMPTY_RF = { name: '', phone: '', dob: '', profession: '', gender: 'Male' as 'Male' | 'Female' };
+  const [reg, setReg] = useState(false); const [rf, setRf] = useState(EMPTY_RF);
+  const [regBusy, setRegBusy] = useState(false); const [regErr, setRegErr] = useState<string | null>(null);
+  const [regDone, setRegDone] = useState<{ patientId: string; name: string; patientNumber: string } | null>(null);
+  const regReady = rf.name.trim().length > 0 && rf.phone.trim().length > 0 && rf.profession.trim().length > 0 && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(rf.dob);
+  async function submitRegistration() {
+    if (regBusy || !regReady) return; setRegBusy(true); setRegErr(null); setNotice(''); setDone('');
+    try {
+      const saved = await api.registerPatient({ name: rf.name.trim(), phone: rf.phone.trim(), profession: rf.profession.trim(), gender: rf.gender, dateOfBirth: rf.dob }, csrf);
+      setRegDone({ patientId: saved.patientId, name: saved.name, patientNumber: saved.clinicPatientNumber }); setRf(EMPTY_RF);
+    } catch (e) { setRegErr(e instanceof ApiFailure ? e.kind : 'unavailable'); if (e instanceof ApiFailure && e.kind === 'forbidden') loadCaps(); }
+    finally { setRegBusy(false); }
+  }
   const mine = pending?.filter(p => patient && p.patientId === patient.patientId) ?? [];
   const waitMin = (iso: string) => { const ms = now - Date.parse(iso); return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 60000)) : null; };
   const noView = caps !== null && !caps.has('OPERATIONAL_VIEW');
@@ -90,6 +105,8 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
       <form className="flex gap-2 mt-2" onSubmit={e => { e.preventDefault(); void search(); }}>
         <input ref={searchBox} className="flex-1 border rounded-lg p-3 theme-input theme-border" value={q} onChange={e => setQ(e.target.value)} maxLength={80} placeholder={t('الاسم أو رقم CPN', 'Name or CPN')} />
         <button type="submit" className="px-4 py-2 rounded-lg theme-action-primary font-semibold">{t('بحث', 'Search')}</button></form>
+      {can('PATIENT_REGISTER') && <button type="button" data-testid="open-register" onClick={() => { setReg(true); setRegDone(null); setRegErr(null); setNotice(''); }}
+        className="mt-2 w-full px-4 py-2 rounded-lg border theme-border font-semibold">{t('تسجيل مريض جديد', 'Register a new patient')}</button>}
       {found && (found.length === 0 ? <p className="text-sm mt-2">{t('لا يوجد مريض مطابق.', 'No matching patient.')}</p> :
         <ul className="mt-2 space-y-1">{found.map(p => <li key={p.patientId}><button type="button" className="w-full text-start border theme-border rounded-lg p-3 theme-surface-nested" onClick={() => openPatient(p)}>{p.name} — {p.patientNumber}</button></li>)}</ul>)}</section>
     <div role="tablist" className="flex gap-2 mb-3">{tabBtn('arrived', t('وصلوا', 'Arrived'), pending === null ? null : pending.length)}{counter && tabBtn('inexam', t('في الكشف', 'In exam'), counter.inExam.length)}{showExit && tabBtn('exit', t('جاهز للخروج', 'Ready to exit'), exitable!.length)}</div>
@@ -113,6 +130,25 @@ export function NurseWorkSurface({ view, onSignOut, language, onToggleLanguage, 
     </>}
     {done && <p role="status" className="my-2 theme-status-success">{done}</p>}
     {notice && <p role="alert" className="my-2 theme-status-danger">{MSG[notice]?.[ar ? 0 : 1] ?? t('تعذر إتمام الطلب.', 'Request did not complete.')}</p>}
+    {reg && <section role="dialog" aria-label={t('تسجيل مريض جديد', 'Register a new patient')} data-testid="register-sheet" className="fixed inset-x-0 bottom-16 z-20 max-w-xl mx-auto max-h-[70vh] overflow-y-auto theme-surface rounded-t-2xl border theme-border shadow-2xl p-4">
+      <div className="flex justify-between items-start gap-2"><h2 className="font-semibold">{t('تسجيل مريض جديد', 'Register a new patient')}</h2>
+        <button type="button" aria-label={t('إغلاق', 'Close')} onClick={() => { setReg(false); setRegDone(null); setRegErr(null); }} className="px-3 py-1 rounded-lg border theme-border text-sm">{t('إغلاق', 'Close')}</button></div>
+      <p className="text-xs theme-text-secondary mt-1">{t('بيانات أساسية بس، والتاريخ المرضي بيكمله الطبيب.', 'Basic data only; the Doctor completes the past history.')}</p>
+      {regDone ? <>
+        <p role="status" className="mt-3 theme-status-success">{t('تم التسجيل', 'Registered')} · {regDone.patientNumber}</p>
+        <p className="text-sm mt-1">{regDone.name}</p>
+        <button type="button" data-testid="register-then-select" onClick={() => { openPatient({ patientId: regDone.patientId, name: regDone.name, patientNumber: regDone.patientNumber }); setReg(false); setRegDone(null); }}
+          className="mt-3 px-4 py-2 rounded-lg theme-action-primary font-semibold">{t('اختيار المريض (تسجيل الوصول خطوة تانية)', 'Select the patient (arrival is a separate step)')}</button></>
+        : <form className="mt-2 space-y-2" onSubmit={e => { e.preventDefault(); void submitRegistration(); }}>
+          <label className="block text-sm">{t('الاسم', 'Name')}<input className="block w-full border rounded-lg p-2 mt-1 theme-input theme-border" value={rf.name} onChange={e => setRf({ ...rf, name: e.target.value })} maxLength={256} required /></label>
+          <label className="block text-sm">{t('التليفون', 'Phone')}<input className="block w-full border rounded-lg p-2 mt-1 theme-input theme-border" value={rf.phone} onChange={e => setRf({ ...rf, phone: e.target.value })} maxLength={256} inputMode="tel" required /></label>
+          <label className="block text-sm">{t('النوع', 'Gender')}<select className="block w-full border rounded-lg p-2 mt-1 theme-input theme-border" value={rf.gender} onChange={e => setRf({ ...rf, gender: e.target.value === 'Female' ? 'Female' : 'Male' })}>
+            <option value="Male">{t('ذكر', 'Male')}</option><option value="Female">{t('أنثى', 'Female')}</option></select></label>
+          <label className="block text-sm">{t('تاريخ الميلاد', 'Date of birth')}<input type="date" className="block w-full border rounded-lg p-2 mt-1 theme-input theme-border" value={rf.dob} max={new Date().toISOString().slice(0, 10)} onChange={e => setRf({ ...rf, dob: e.target.value })} required /></label>
+          <label className="block text-sm">{t('المهنة', 'Profession')}<input className="block w-full border rounded-lg p-2 mt-1 theme-input theme-border" value={rf.profession} onChange={e => setRf({ ...rf, profession: e.target.value })} maxLength={256} required /></label>
+          {regErr && <p role="alert" className="theme-status-danger text-sm">{MSG[regErr]?.[ar ? 0 : 1] ?? t('تعذر إتمام التسجيل.', 'The registration did not complete.')}</p>}
+          <button type="submit" disabled={regBusy || !regReady} className="px-4 py-2 rounded-lg theme-action-primary font-semibold disabled:opacity-50">{t('سجّل المريض', 'Register the patient')}</button></form>}
+    </section>}
     {patient && !noView && <section role="dialog" aria-label={t('المريض المختار', 'Selected patient')} data-testid="patient-sheet" className="fixed inset-x-0 bottom-16 z-20 max-w-xl mx-auto max-h-[70vh] overflow-y-auto theme-surface rounded-t-2xl border theme-border shadow-2xl p-4">
       <div className="flex justify-between items-start gap-2"><h2 className="font-semibold">{patient.name} — {patient.patientNumber}</h2>
         <button type="button" aria-label={t('إغلاق', 'Close')} onClick={() => setPatient(null)} className="px-3 py-1 rounded-lg border theme-border text-sm">{t('إغلاق', 'Close')}</button></div>

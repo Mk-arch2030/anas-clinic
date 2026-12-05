@@ -24,7 +24,9 @@ function intakeBody(body, registrationBody) {
 function registerIntakeRoutes(scope, { auth, cookieToken, registrationBody }) {
   scope.post('/patients/intake', { bodyLimit: 300000 }, async (request, reply) => {
     const { pastHistory, ...basic } = intakeBody(request.body, registrationBody);
-    const patient = await auth.withAuthorized(cookieToken(request.headers.cookie), 'PATIENT_REGISTER', request.headers['x-csrf-token'], async ({ client }) => {
+    // Stage C3: the full intake (basic data plus past history) stays Doctor-only. The Nurse capability PATIENT_REGISTER opens the basic POST /patients route only,
+    // so this route carries its own Doctor-only operation name and no delegation can reach it.
+    const patient = await auth.withAuthorized(cookieToken(request.headers.cookie), 'PATIENT_INTAKE_REGISTER', request.headers['x-csrf-token'], async ({ client }) => {
       const repository = new PatientRepository(client);
       const history = new PatientIntakeRepository(client);
       let saved;

@@ -14,7 +14,8 @@ test('a Doctor grant of one capability allows only that capability', () => {
     if (op !== 'ARRIVAL') denied(nurse, op, ctx('LIMITED', ['ARRIVAL'])); }
 });
 test('Nurse never reaches Doctor-only operations, even with every capability granted', () => {
-  for (const op of ['CLINIC_DAY_READ', 'CLINIC_DAY_OPEN', 'CLINIC_DAY_CLOSE', 'PATIENT_REGISTER', 'PATIENT_RETRIEVE', 'CASE_CREATE', 'CASE_RECEIPT_READ'])
+  // Stage C3 moved PATIENT_REGISTER out of this list: it is now the eighth capability. The full intake route (with the past history) keeps its own name.
+  for (const op of ['CLINIC_DAY_READ', 'CLINIC_DAY_OPEN', 'CLINIC_DAY_CLOSE', 'PATIENT_INTAKE_REGISTER', 'PATIENT_RETRIEVE', 'CASE_CREATE', 'CASE_RECEIPT_READ'])
     denied(nurse, op, ctx('LIMITED', [...CAPABILITIES]));
 });
 test('Doctor may use clinic day operations', () => {

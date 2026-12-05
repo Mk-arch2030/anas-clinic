@@ -24,7 +24,7 @@ export function parseClinicDay(value: unknown): ServerClinicDay | null {
   return Object.freeze({ id: row.id, workingDate: row.workingDate, status: row.status as 'OPEN' | 'CLOSED', lifecycle: row.lifecycle as 'WORKING' | 'CONCLUDED',
     counter: row.counter as number, openedAt: row.openedAt, ...(row.closedAt ? { closedAt: row.closedAt as string } : {}) });
 }
-export const NURSE_CAPABILITIES = ['ARRIVAL','PATIENT_DATA_RECORDING','EXIT','DOCTOR_NOTIFICATION','VISIT_START','OPERATIONAL_VIEW','PATIENT_PERSONAL_EDIT'] as const;
+export const NURSE_CAPABILITIES = ['ARRIVAL','PATIENT_DATA_RECORDING','EXIT','DOCTOR_NOTIFICATION','VISIT_START','OPERATIONAL_VIEW','PATIENT_PERSONAL_EDIT','PATIENT_REGISTER'] as const;
 export type NurseCapability = typeof NURSE_CAPABILITIES[number];
 export interface NurseDelegation { readonly mode: 'LIMITED' | 'FULL'; readonly capabilities: readonly NurseCapability[]; readonly version: number }
 export function parseDelegation(value: unknown): NurseDelegation {

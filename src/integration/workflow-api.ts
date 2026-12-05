@@ -1,5 +1,5 @@
 import { ApiFailure, isProtectedOrigin } from './web-api-client';
-import { UUID, record } from './basic-patient';
+import { UUID, record, parsePatient, parseRegistration, type BasicPatient, type Registration } from './basic-patient';
 export const ARRIVAL_GRADES = ['Normal', 'Moderately Unwell', 'Severely Unwell'] as const;
 export type ArrivalGrade = typeof ARRIVAL_GRADES[number];
 export interface ArrivalRecord { arrivalId: string; patientId: string; clinicDayId: string; arrivalCondition: ArrivalGrade; patientWords: string; recordedAt: string }
@@ -213,6 +213,8 @@ export interface WorkflowApi {
   opCounter(): Promise<OpCounter>;
   myCapabilities(): Promise<MyCapabilities>;
   opExitable(): Promise<OpExitable[]>;
+  // Stage C3: the Nurse counter registers a new patient with basic data only, under the explicit PATIENT_REGISTER grant.
+  registerPatient(input: Registration, csrf: string): Promise<BasicPatient>;
   saveConsultation(input: { operationId: string; visitId: string; consultation: Consultation }, csrf: string): Promise<ConsultationSaved>;
   getConsultation(visitId: string): Promise<SavedConsultation | null>;
   getPrescription(visitId: string): Promise<RxView | null>;
@@ -225,14 +227,14 @@ export interface WorkflowApi {
   getConsultationHistory(visitId: string): Promise<ConsultationHistoryEntry[]>;
 }
 export function createWorkflowApi(origin: string, fetcher: typeof fetch = globalThis.fetch): WorkflowApi {
-  async function call<T>(method: 'GET' | 'POST', path: string, parse: (v: unknown) => T, body?: unknown, csrf?: string): Promise<T> {
+  async function call<T>(method: 'GET' | 'POST', path: string, parse: (v: unknown) => T, body?: unknown, csrf?: string, expect = 200): Promise<T> {
     if (!isProtectedOrigin(origin) || (method === 'POST' && !/^[A-Za-z0-9_-]{43}$/.test(csrf ?? ''))) throw new ApiFailure(403, 'forbidden');
     let response: Response;
     try {
       response = await fetcher(path, { method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
         headers: method === 'POST' ? { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf as string } : {}, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) });
     } catch { throw new ApiFailure(0, method === 'POST' ? 'outcome-unknown' : 'unavailable'); }
-    if (response.status !== 200) { const s = response.status;
+    if (response.status !== expect) { const s = response.status;
       throw new ApiFailure(s, s === 401 ? 'unauthorized' : s === 403 ? 'forbidden' : s === 409 ? 'conflict' : s === 404 ? 'not-found' : [400, 413, 415].includes(s) ? 'invalid' : 'unavailable'); }
     try { if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type') ?? '')) throw Error(); return parse(await response.json()); }
     catch { throw new ApiFailure(503, method === 'POST' ? 'outcome-unknown' : 'unavailable'); }
@@ -280,6 +282,12 @@ export function createWorkflowApi(origin: string, fetcher: typeof fetch = global
       return call('GET', '/operational/patients/' + encodeURIComponent(patientId) + '/cases', parseOpCases);
     },
     opExitable: () => call('GET', '/visits/exitable', parseOpExitable),
+    registerPatient(input, csrf) {
+      let body: Registration;
+      // Same shape the server's registrationBody accepts: five fields, no history, no extra key.
+      try { body = parseRegistration(input); } catch { return Promise.reject(new ApiFailure(400, 'invalid')); }
+      return call('POST', '/patients', parsePatient, body, csrf, 201);
+    },
     myCapabilities: () => call('GET', '/me/capabilities', parseMyCapabilities),
     opCounter: () => call('GET', '/operational/counter', parseOpCounter),
     opPending: () => call('GET', '/operational/arrivals/pending', parseOpPending),
