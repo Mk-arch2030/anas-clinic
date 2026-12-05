@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ApiFailure } from '../integration/web-api-client';
 import { createWorkflowApi, type RxContent, type RxItem, type RxView } from '../integration/workflow-api';
 import { PRIMARY, SECONDARY } from './actionStyles';
+import { CertifiedPrescriptionModal } from './CertifiedPrescriptionModal';
 
 // Doctor-only prescription for one Visit: draft, then Doctor authorization; a correction of an authorized version creates a NEW unauthorized version (owner-confirmed 10:26 PM), the original stays retained. PROVISIONAL (not product-approved policy): the only item check is a medication name (parity with the demo; it does not make the
 // content clinically complete or certifiable), and drafting/authorizing is offered while the Visit is WITH_DOCTOR on the open day. After authorization the content is retained unchanged and shown from the
-// issuance snapshot. No printed identity, credentials or e-signature here.
+// issuance snapshot. The certified printed sheet (CertifiedPrescriptionModal) carries the physician name, role, authorization time and that version's fingerprint, and no signature or credentials (owner decision, Dec 5).
 const FIELDS = [['dose', 'Dose', 'الجرعة'], ['frequency', 'Frequency', 'التكرار'], ['duration', 'Duration', 'المدة'], ['route', 'Route', 'طريقة الاستخدام'], ['notes', 'Notes', 'ملاحظات']] as const;
 const clinicTime = (iso: string, ar: boolean) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return iso; return new Intl.DateTimeFormat(ar ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(d); };
 type Row = Record<'medication' | 'dose' | 'frequency' | 'duration' | 'route' | 'notes', string>;
@@ -15,10 +16,11 @@ export function PrescriptionPanel({ visitId, csrf, language, visitStatus }: { vi
   const withDoctor = visitStatus === 'WITH_DOCTOR'; const ar = language === 'ar'; const t = (a: string, e: string) => (ar ? a : e); const api = useRef(createWorkflowApi(window.location.origin)).current;
   const [view, setView] = useState<RxView | null | undefined>(undefined);
   const [rows, setRows] = useState<Row[]>([blank()]); const [counseling, setCounseling] = useState(''); const [instr, setInstr] = useState('');
+  const [redFlags, setRedFlags] = useState(''); const [printVersion, setPrintVersion] = useState<number | null>(null);
   const [reason, setReason] = useState(''); const [necessity, setNecessity] = useState(''); const [ack, setAck] = useState(''); const [correcting, setCorrecting] = useState(false); const [dirty, setDirty] = useState(false); const [confirm, setConfirm] = useState(false); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
   const op = useRef<string | null>(null); const inflight = useRef(false);
   function fill(v: RxView | null) {
-    const items = v?.content.items ?? []; setRows(items.length ? items.map(i => ({ ...blank(), ...i })) : [blank()]); setCounseling(v?.content.counseling ?? ''); setInstr(v?.content.patientInstructions ?? ''); setDirty(false); setConfirm(false); setCorrecting(false); setReason(''); setNecessity(''); setAck('');
+    const items = v?.content.items ?? []; setRows(items.length ? items.map(i => ({ ...blank(), ...i })) : [blank()]); setCounseling(v?.content.counseling ?? ''); setInstr(v?.content.patientInstructions ?? ''); setRedFlags(v?.content.redFlags ?? ''); setDirty(false); setConfirm(false); setCorrecting(false); setReason(''); setNecessity(''); setAck('');
   }
   const EX_PHRASE = ['أراجع التغييرات وأؤكد التصحيح الاستثنائي بعد انتهاء المهلة', 'I reviewed the changes and confirm this exceptional correction after the edit period'][ar ? 0 : 1];
   const expired = view?.editPeriod === 'EXPIRED';
@@ -29,7 +31,7 @@ export function PrescriptionPanel({ visitId, csrf, language, visitStatus }: { vi
       const any = Object.values(r).some(x => x.trim()); if (!any) continue; if (!r.medication.trim()) return null;
       const it: RxItem = { medication: r.medication }; for (const [k] of FIELDS) if (r[k].trim()) it[k] = r[k]; items.push(it);
     }
-    const c: RxContent = {}; if (items.length) c.items = items; if (counseling.trim()) c.counseling = counseling; if (instr.trim()) c.patientInstructions = instr;
+    const c: RxContent = {}; if (items.length) c.items = items; if (counseling.trim()) c.counseling = counseling; if (instr.trim()) c.patientInstructions = instr; if (redFlags.trim()) c.redFlags = redFlags;
     return Object.keys(c).length ? c : null;
   }
   async function reload() { try { const v = await api.getPrescription(visitId); setView(v); fill(v); } catch { setNotice('load'); } }
@@ -83,7 +85,8 @@ export function PrescriptionPanel({ visitId, csrf, language, visitStatus }: { vi
         {ro('a', t('السن وقت الاعتماد', 'Age at authorization'), view.issuance!.ageYears)}{ro('g', t('النوع', 'Gender'), view.issuance!.patient.gender)}{ro('p', t('الهاتف', 'Phone'), view.issuance!.patient.phone)}{ro('j', t('المهنة', 'Profession'), view.issuance!.patient.profession)}</dl>
       <ol className="mt-2 space-y-1" aria-label={t('الأدوية', 'Medications')}>{(view.content.items ?? []).map((i, n) => <li key={n} style={{ overflowWrap: 'anywhere' }}>{[i.medication, i.dose, i.frequency, i.duration, i.route, i.notes].filter(Boolean).join(' · ')}</li>)}</ol>
       <dl className="mt-2 space-y-2">{ro('co', t('الإرشاد', 'Counseling'), view.content.counseling)}{ro('pi', t('تعليمات المريض', 'Patient instructions'), view.content.patientInstructions)}</dl>
-      <p className="text-xs opacity-70 mt-2" style={{ overflowWrap: 'anywhere' }}>{t('بصمة المحتوى: ', 'Content fingerprint: ')}{view.contentFingerprint!.slice(0, 16)}…</p></>
+      <p className="text-xs opacity-70 mt-2" style={{ overflowWrap: 'anywhere' }}>{t('بصمة المحتوى: ', 'Content fingerprint: ')}{view.contentFingerprint!.slice(0, 16)}…</p>
+      <button type="button" className="mt-2 px-3 py-1 rounded-lg border" onClick={() => setPrintVersion(view.version)}>{t('اطبع الروشتة المعتمدة', 'Print certified prescription')}</button></>
     : !canEdit && !view ? <p className="text-sm">{t('لا توجد روشتة لهذه الزيارة، والزيارة لم تعد مع الدكتور.', 'There is no prescription for this Visit, and the Visit is no longer with the Doctor.')}</p>
     : !canEdit ? (view && view.status === 'DRAFT' && view.version > 1 && !view.exception && expired ? null : <p className="text-sm">{t('مسودة فقط، والزيارة لم تعد مع الدكتور.', 'A draft only, and the Visit is no longer with the Doctor.')}</p>)
     : <>
@@ -95,6 +98,7 @@ export function PrescriptionPanel({ visitId, csrf, language, visitStatus }: { vi
       {rows.length < 50 && <button type="button" className="mt-2 px-3 py-1 rounded-lg border text-sm" onClick={() => { setRows([...rows, blank()]); touch(); }}>{t('أضف دواء', 'Add medication')}</button>}
       <label className="block text-sm mt-2">{t('الإرشاد', 'Counseling')}<textarea className="block w-full border rounded p-2 mt-1" rows={2} maxLength={4000} value={counseling} onChange={ev => { setCounseling(ev.target.value); touch(); }} /></label>
       <label className="block text-sm mt-2">{t('تعليمات المريض', 'Patient instructions')}<textarea className="block w-full border rounded p-2 mt-1" rows={2} maxLength={4000} value={instr} onChange={ev => { setInstr(ev.target.value); touch(); }} /></label>
+      <label className="block text-sm mt-2">{t('تحذيرات وعلامات حمراء (تظهر في الروشتة المطبوعة)', 'Red-flag warnings (shown on the printed sheet)')}<textarea className="block w-full border rounded p-2 mt-1" rows={2} maxLength={4000} value={redFlags} onChange={ev => { setRedFlags(ev.target.value); touch(); }} /></label>
       {correcting && expired && <div className="mt-2 border rounded p-2" role="group" aria-label={t('تصحيح استثنائي بعد المهلة', 'Exceptional correction after the period')}>
         <p className="text-sm">{t('انتهت مهلة التعديل العادية (٧٢ ساعة كاملة من إغلاق الطبيب). التصحيح الاستثنائي بيتحفظ كإصدار جديد غير معتمد، بسببه وضرورته، والأصل المعتمد يفضل زي ما هو.', 'The normal edit period (72 full hours after the Doctor closed the day) is over. An exceptional correction is stored as a new unauthorized version with its reason and necessity; the authorized original stays as it is.')}</p>
         <label className="block text-sm mt-1">{t('السبب', 'Reason')}<input className="block w-full border rounded p-1 mt-1" maxLength={4000} value={reason} onChange={ev => setReason(ev.target.value)} /></label>
@@ -108,7 +112,9 @@ export function PrescriptionPanel({ visitId, csrf, language, visitStatus }: { vi
         {missingForAuth && !dirty && <p className="text-xs mt-1" role="status">{t('مينفعش الاعتماد: لازم كل دواء يكون له اسم وجرعة وتكرار ومدة. كمّل المسودة واحفظها.', 'Cannot authorize: every medication needs a name, dose, frequency and duration. Complete the draft and save it.')}</p>}
         <button type="button" disabled={busy || dirty || !confirm || missingForAuth} onClick={() => void authorize()} className={PRIMARY + ' mt-2'}>{t('اعتمد الروشتة', 'Authorize prescription')}</button></div>}</>}
     {prior.length > 0 && <div className="mt-3" role="group" aria-label={t('الإصدارات المعتمدة السابقة', 'Earlier authorized versions')}><p className="text-sm font-bold">{t('الإصدارات المعتمدة (محفوظة كما هي)', 'Authorized versions (retained unchanged)')}</p>
-      <ul className="text-sm space-y-1">{prior.map(h => <li key={h.version} style={{ overflowWrap: 'anywhere' }}><div>{t(`إصدار ${h.version}`, `Version ${h.version}`)} · <bdi>{clinicTime(h.authorizedAt, ar)}</bdi></div><div>{t('الاسم وقت الاعتماد: ', 'Name at authorization: ')}<bdi>{h.issuance.patient.name}</bdi></div><div><bdi>{(h.content.items ?? []).map(i => i.medication).join(', ')}</bdi></div></li>)}</ul></div>}
+      <ul className="text-sm space-y-1">{prior.map(h => <li key={h.version} style={{ overflowWrap: 'anywhere' }}><div>{t(`إصدار ${h.version}`, `Version ${h.version}`)} · <bdi>{clinicTime(h.authorizedAt, ar)}</bdi></div><div>{t('الاسم وقت الاعتماد: ', 'Name at authorization: ')}<bdi>{h.issuance.patient.name}</bdi></div><div><bdi>{(h.content.items ?? []).map(i => i.medication).join(', ')}</bdi></div>
+        <button type="button" className="mt-1 px-2 border rounded text-xs" onClick={() => setPrintVersion(h.version)}>{t(`اطبع إصدار ${h.version}`, `Print version ${h.version}`)}</button></li>)}</ul></div>}
     {notice && <p role="alert" className="text-sm mt-2">{MSG[notice]?.[ar ? 0 : 1] ?? t('تعذر تنفيذ العملية.', 'The action could not be completed.')}</p>}
+    <CertifiedPrescriptionModal open={printVersion !== null} onClose={() => setPrintVersion(null)} rx={view ?? null} versionNumber={printVersion ?? 0} language={language} />
   </section>;
 }

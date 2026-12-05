@@ -7,7 +7,7 @@ const V = 'a7000000-0000-4700-8700-000000000001', O = 'a7000000-0000-4700-8700-0
 const PHRASE = 'I reviewed the changes and confirm this exceptional correction after the edit period';
 function harness(role, o = {}) {
   const h = {}; const scope = { get: (u, ...a) => { h['GET ' + u] = a.at(-1); }, post: (u, ...a) => { h['POST ' + u] = a.at(-1); } };
-  const st = { queries: 0, writes: [], ops: [] };
+  const st = { queries: 0, writes: [], writeArgs: [], ops: [] };
   const client = { query: async (sql, p) => {
     st.queries++; const s = sql.trim();
     if (/FROM vip_clinical\.prescription_operations/.test(s)) return { rows: st.ops.filter(r => r.operation_id === p[1]) };
@@ -18,7 +18,8 @@ function harness(role, o = {}) {
     if (/FROM vip_clinical\.prescription_authorizations WHERE prescription_id/.test(s)) return { rows: o.authorized ? [{ '?column?': 1 }] : [] };
     if (/clock_timestamp\(\) AS t/.test(s)) return { rows: [{ t: new Date(0) }] };
     if (/^INSERT INTO vip_clinical\.prescription_operations/.test(s)) { st.ops.push({ operation_id: p[1], operation_kind: p[2], meaning_fingerprint: p[3], committed_result: JSON.parse(p[4]) }); return { rows: [] }; }
-    if (/^(INSERT|UPDATE)/.test(s)) { st.writes.push(s.split(/\s+/).slice(0, 3).join(' ')); return { rows: [] }; }
+    if (/FROM public\.patients WHERE patient_id=\$1 FOR SHARE/.test(s)) return { rows: o.patient ? [o.patient] : [] };
+    if (/^(INSERT|UPDATE)/.test(s)) { st.writes.push(s.split(/\s+/).slice(0, 3).join(' ')); st.writeArgs.push({ sql: s, p }); return { rows: [] }; }
     if (/FROM vip_clinical\.prescriptions p JOIN vip_clinical\.visits v.*d\.status='CLOSED' AND d\.closed_at IS NOT NULL/s.test(s)) return { rows: o.pending ?? [] };
     if (/count\(\*\)::int AS n/.test(s)) return { rows: [{ n: o.initial ?? 0 }] };
     if (/FROM vip_clinical\.visits v JOIN public\.clinic_days d ON d\.clinic_day_id=v\.clinic_day_id WHERE v\.visit_id=\$1/.test(s)) return { rows: o.day ? [o.day] : [] };
@@ -146,4 +147,38 @@ test('authorization needs at least one medication with name, dose, frequency and
   const ok = harness('Doctor', { visit: {}, rx: { prescription_id: 'rx', version: 1, revision: 1, content: { items: [{ ...full, route: 'r' }, { ...full, medication: 'N' }] } } });
   assert.notEqual(await code(ok.call(A, body)), 400, 'four fields present passes the content check (route and notes stay optional)');
   const d = harness('Doctor', { visit: {} }); assert.equal(await code(d.call('POST /visits/prescription/draft', draftBody({ prescription: { items: [{ medication: 'Only a name' }] } }))), 200, 'draft with only a name still saves');
+});
+
+// Owner decision, Dec 5 (relayed by the main agent): the certified printed sheet carries the physician
+// name, role, authorization time and that version's fingerprint, and no signature, credentials or licence
+// line. The optional redFlags key is part of the version content, so it is versioned and fingerprinted.
+test('red-flag warnings are version content: accepted, trimmed, dropped when blank, refused when not text', async () => {
+  const body = rf => draftBody({ prescription: { items: [{ medication: 'x' }], redFlags: rf } });
+  const h = harness('Doctor');
+  assert.equal(await code(h.call('POST /visits/prescription/draft', body('  اتصل فورًا لو ظهر طفح  '))), 200);
+  const ins = h.st.writeArgs.find(w => /^INSERT INTO vip_clinical\.prescriptions/.test(w.sql));
+  assert.deepEqual(JSON.parse(ins.p[2]), { items: [{ medication: 'x' }], redFlags: 'اتصل فورًا لو ظهر طفح' });
+  const blank = harness('Doctor');
+  assert.equal(await code(blank.call('POST /visits/prescription/draft', body('   '))), 200);
+  assert.deepEqual(JSON.parse(blank.st.writeArgs.find(w => /^INSERT INTO vip_clinical\.prescriptions/.test(w.sql)).p[2]), { items: [{ medication: 'x' }] }, 'a blank red-flag field is not stored as an empty string');
+  const bad = harness('Doctor');
+  for (const rf of [5, {}, ['x'], null, 'a\0b', 'x'.repeat(4001)]) assert.equal(await code(bad.call('POST /visits/prescription/draft', body(rf))), 400, JSON.stringify(rf));
+  assert.equal(bad.st.queries, 0, 'refused before any query');
+});
+test('the authorization fingerprint covers the red-flag warnings, so two versions that differ only there are different records', async () => {
+  const A = 'POST /visits/prescription/authorize', body = { operationId: O, visitId: V, expectedVersion: 1, expectedRevision: 1, confirm: true };
+  const full = { medication: 'M', dose: 'd', frequency: 'f', duration: 'u' };
+  const patient = { patient_id: 'P', clinic_patient_number: 'CPN-1', name: 'N', date_of_birth: '1990-02-01', profession: 'x', phone: '1', gender: 'Male' };
+  const run = async redFlags => {
+    const h = harness('Doctor', { visit: {}, patient, rx: { prescription_id: 'rx', version: 1, revision: 1, content: { items: [full], ...(redFlags ? { redFlags } : {}) } } });
+    assert.equal(await code(h.call(A, body)), 200);
+    const w = h.st.writeArgs.find(x => /INSERT INTO vip_clinical\.prescription_authorizations/.test(x.sql));
+    return { fp: w.p[5], content: JSON.parse(w.p[4]) };
+  };
+  const a = await run('طفح أو تورم'), b = await run('طفح أو تورم'), c = await run('ألم شديد في الصدر'), d = await run(null);
+  assert.match(a.fp, /^[0-9a-f]{64}$/);
+  assert.deepEqual(a.content, { items: [full], redFlags: 'طفح أو تورم' }, 'the authorized content keeps the red-flag warnings');
+  assert.equal(a.fp, b.fp, 'same content, same fingerprint');
+  assert.notEqual(a.fp, c.fp, 'a different red-flag warning is a different authorized record');
+  assert.notEqual(a.fp, d.fp, 'adding red-flag warnings changes the fingerprint');
 });

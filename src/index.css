@@ -16,6 +16,11 @@
 
 /* Print Styles for Certified Clinical Prescription */
 @media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #000000 !important;
@@ -31,17 +36,17 @@
   }
 
   #printable-prescription {
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static;
     width: 100% !important;
-    min-height: 100% !important;
-    padding: 24px !important;
+    min-height: 0 !important;
+    padding: 0 !important;
     margin: 0 !important;
     background: white !important;
     color: black !important;
     border: none !important;
     box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
 

@@ -168,7 +168,7 @@ export function parseSavedConsultation(value: unknown): SavedConsultation {
   return { consultationId: uuid(o.consultationId), visitId: uuid(o.visitId), savedBy: uuid(o.savedBy), savedAt: str(o.savedAt), content: record(o.content) as Consultation, revisionNo: o.revisionNo as number, editPeriod: o.editPeriod as 'OPEN' | 'WITHIN_72H' | 'EXPIRED' };
 }
 export interface RxItem { medication: string; dose?: string; frequency?: string; duration?: string; route?: string; notes?: string }
-export interface RxContent { items?: RxItem[]; counseling?: string; patientInstructions?: string }
+export interface RxContent { items?: RxItem[]; counseling?: string; patientInstructions?: string; redFlags?: string }
 export interface RxIssuancePatient { patientId: string; clinicPatientNumber: string; name: string; dateOfBirth: string | null; profession: string | null; phone: string | null; gender: string | null }
 export interface RxAuthorized { exception: boolean; prescriptionId: string; version: number; revision: number; content: RxContent; authorizedBy: string; authorizedAt: string; contentFingerprint: string; issuance: { patient: RxIssuancePatient; ageYears: number | null } }
 export interface RxView { prescriptionId: string; visitId: string; version: number; status: 'DRAFT' | 'AUTHORIZED'; revision: number; history: RxAuthorized[]; content: RxContent; editPeriod: 'OPEN' | 'WITHIN_72H' | 'EXPIRED'; exception: boolean; updatedAt?: string; authorizedBy?: string; authorizedAt?: string; contentFingerprint?: string; issuance?: { patient: RxIssuancePatient; ageYears: number | null } }

@@ -1,7 +1,10 @@
 'use strict';
 // Doctor-only Prescription for one Visit (scope note only; authority is not recorded in code). The first prescription (version 1) is drafted and authorized WITH_DOCTOR on the OPEN Clinic Day (provisional rule). Corrections (version >= 2) may also be made on an EXITED Visit: normal while the day is OPEN or CLOSED inside 72 hours of closed_at, exceptional (reason, necessity, typed sentence) afterwards.
 // Authorization freezes the content and keeps an issuance snapshot of the five personal fields, CPN and derived age; reads of an authorized prescription return that snapshot, never the live patient.
-// A draft needs only a medication name per item; AUTHORIZING needs at least one medication with name, dose, frequency and duration. NOT decided and NOT here: cancel/replace, printed identity/credentials.
+// A draft needs only a medication name per item; AUTHORIZING needs at least one medication with name, dose, frequency and duration.
+// Printed output (owner decision, relayed by the main agent Dec 5 5:10 PM): a certified sheet of an AUTHORIZED version only, carrying the physician name, role, authorization time and that version's content
+// fingerprint. No signature line, no credentials, no licence line. The optional redFlags key is part of the version content, so it is versioned and fingerprinted like every other key.
+// NOT decided and NOT here: cancel/replace.
 const { createHash, randomUUID } = require('node:crypto');
 const { AuthError } = require('../auth/errors');
 const { requireUuid } = require('../persistence/clinical-foundation');
@@ -10,7 +13,7 @@ const keysIn = (o, a) => Object.keys(o).every(k => a.includes(k));
 const text = v => { if (typeof v !== 'string' || v.includes('\0') || v.length > 4000) throw new AuthError(400); const t = v.trim(); return t || undefined; };
 const ITEM = ['medication', 'dose', 'frequency', 'duration', 'route', 'notes'];
 function normalize(c) {
-  if (!isObj(c) || !keysIn(c, ['items', 'counseling', 'patientInstructions'])) throw new AuthError(400);
+  if (!isObj(c) || !keysIn(c, ['items', 'counseling', 'patientInstructions', 'redFlags'])) throw new AuthError(400);
   const out = {};
   if (c.items !== undefined) {
     if (!Array.isArray(c.items) || c.items.length > 50) throw new AuthError(400);
@@ -22,9 +25,9 @@ function normalize(c) {
     });
     if (!out.items.length) delete out.items;
   }
-  for (const k of ['counseling', 'patientInstructions']) if (c[k] !== undefined) { const t = text(c[k]); if (t) out[k] = t; }
+  for (const k of ['counseling', 'patientInstructions', 'redFlags']) if (c[k] !== undefined) { const t = text(c[k]); if (t) out[k] = t; }
   if (!Object.keys(out).length) throw new AuthError(400);
-  return Object.fromEntries(['items', 'counseling', 'patientInstructions'].filter(k => out[k] !== undefined).map(k => [k, out[k]]));
+  return Object.fromEntries(['items', 'counseling', 'patientInstructions', 'redFlags'].filter(k => out[k] !== undefined).map(k => [k, out[k]]));
 }
 // An authorized prescription needs at least one medication, each with a name, dose, frequency and duration (Owner decision, Nov 26 12:16 AM WhatsApp). Drafts may be incomplete; the database holds the same rule as a CHECK (migration 021).
 const itemComplete = i => ['medication', 'dose', 'frequency', 'duration'].every(k => typeof i?.[k] === 'string' && i[k].trim() !== '');
